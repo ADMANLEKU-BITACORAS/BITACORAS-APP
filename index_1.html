@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Bitácoras digitales</title>
+<style>
+:root{
+  --bg:#f3f5f8; --card:#ffffff; --ink:#14202e; --muted:#5a6a7c; --line:#d6dde6;
+  --brand:#16324f; --brand-ink:#ffffff; --accent:#1c6dd0; --accent-ink:#ffffff;
+  --ok:#0b6b34; --ok-bg:#e3f5ea; --warn:#7a5600; --warn-bg:#fff3cd; --bad:#a3121f; --bad-bg:#fde8ea;
+  --radius:12px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1720; --card:#17212d; --ink:#e8eef5; --muted:#93a4b7; --line:#2b3a4b;
+    --brand:#0c1a2a; --brand-ink:#e8eef5; --accent:#4c9aff; --accent-ink:#06121f;
+    --ok:#6fdc9a; --ok-bg:#12331f; --warn:#ffd36b; --warn-bg:#3a2e0b; --bad:#ff8f98; --bad-bg:#3d1519;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+[hidden]{display:none !important}
+.barra{background:var(--brand);color:var(--brand-ink);padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.barra h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.2px;flex:1;min-width:160px}
+.barra .quien{font-size:15px;text-align:right;line-height:1.25}
+.barra .quien small{display:block;opacity:.8;font-size:12px;letter-spacing:.6px;text-transform:uppercase}
+main{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.login{max-width:420px;margin:8vh auto 0}
+.login h2,.card h2{margin:0 0 4px;font-size:22px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:15px}
+label{display:block;font-weight:600;margin:14px 0 6px;font-size:15px}
+input[type=text],input[type=password],input[type=search]{
+  width:100%;min-height:52px;padding:10px 14px;font-size:18px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+input:focus{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.fila{display:flex;gap:10px}
+.fila input{flex:1}
+.pw{position:relative}
+.pw button.ver{position:absolute;right:6px;top:6px;min-height:40px;min-width:64px;font-size:14px;background:transparent;color:var(--muted);border:0;cursor:pointer;border-radius:8px}
+.pw input{padding-right:78px}
+button{font:inherit;cursor:pointer}
+.btn{min-height:52px;padding:10px 22px;border-radius:10px;border:2px solid var(--accent);background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:17px}
+.btn:disabled{opacity:.6;cursor:progress}
+.btn.sec{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.block{width:100%;margin-top:18px}
+.salir{min-height:44px;padding:6px 16px;border-radius:10px;background:transparent;color:var(--brand-ink);border:2px solid rgba(255,255,255,.45);font-size:15px;font-weight:600}
+.msg{margin-top:14px;padding:10px 14px;border-radius:10px;font-weight:600;font-size:15px}
+.msg.mal{background:var(--bad-bg);color:var(--bad)}
+.msg.bien{background:var(--ok-bg);color:var(--ok)}
+.hint{color:var(--muted);font-size:14px;margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.chip{padding:4px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:600;background:var(--bg)}
+.chip.fuerte{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.sin{background:var(--bad-bg);color:var(--bad);border:3px solid var(--bad);border-radius:var(--radius);padding:28px 20px;text-align:center}
+.sin strong{display:block;font-size:clamp(22px,4vw,30px);line-height:1.2;letter-spacing:.3px}
+.sin small{display:block;margin-top:12px;color:var(--ink);font-size:14px;font-weight:400;text-align:left}
+.sin .folio{margin-top:10px;font-size:15px;color:var(--ink);font-weight:600}
+.cab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start}
+.badge{display:inline-block;padding:3px 12px;border-radius:999px;font-weight:700;font-size:13px;letter-spacing:.5px}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+dl.datos{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:14px 0 0;font-size:15px}
+dl.datos dt{color:var(--muted)}
+dl.datos dd{margin:0;font-weight:600;word-break:break-all}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:.5px}
+td.n{white-space:nowrap}
+details{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+.prob{padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.prob .nv{display:inline-block;min-width:58px;font-weight:800;font-size:12px;letter-spacing:.5px}
+.prob .nv.ERROR{color:var(--bad)} .prob .nv.AVISO{color:var(--warn)}
+.setup{background:var(--warn-bg);color:var(--warn);border-radius:var(--radius);padding:16px 20px;font-weight:600}
+.pie{color:var(--muted);font-size:13px;text-align:center;margin-top:24px}
+@media (max-width:520px){ main{padding:12px 12px 40px} .card{padding:16px} .fila{flex-direction:column} }
+</style>
+</head>
+<body>
+
+<header class="barra" id="barra" hidden>
+  <h1>Bitácoras digitales</h1>
+  <div class="quien" id="quien"></div>
+  <button class="salir" id="btnSalir" type="button">Salir</button>
+</header>
+
+<main>
+  <div class="setup" id="setup" hidden>Falta conectar la app con el servidor: abre <b>config.js</b> y pega en <b>API_URL</b> la dirección de la implementación web de Apps Script.</div>
+
+  <!-- LOGIN -->
+  <section class="card login" id="vLogin" hidden>
+    <h2>Iniciar sesión</h2>
+    <p class="sub">Entra con tu usuario y tu contraseña.</p>
+    <form id="fLogin" autocomplete="on" novalidate>
+      <label for="lgUsuario">Usuario</label>
+      <input id="lgUsuario" name="username" type="text" autocomplete="username" autocapitalize="characters" spellcheck="false" placeholder="Ej. AL-05">
+      <label for="lgPass">Contraseña</label>
+      <div class="pw">
+        <input id="lgPass" name="password" type="password" autocomplete="current-password">
+        <button class="ver" type="button" data-ver="lgPass" aria-label="Mostrar u ocultar contraseña">Ver</button>
+      </div>
+      <button class="btn block" id="btnLogin" type="submit">Entrar</button>
+      <div class="msg mal" id="lgMsg" role="alert" hidden></div>
+    </form>
+  </section>
+
+  <!-- CAMBIO DE CONTRASEÑA -->
+  <section class="card login" id="vCambio" hidden>
+    <h2>Cambia tu contraseña</h2>
+    <p class="sub">Es tu primer acceso (o te restablecieron la contraseña). Elige una nueva para continuar.</p>
+    <form id="fCambio" autocomplete="off" novalidate>
+      <label for="cbActual">Contraseña actual (la temporal)</label>
+      <div class="pw"><input id="cbActual" type="password" autocomplete="current-password"><button class="ver" type="button" data-ver="cbActual" aria-label="Mostrar u ocultar">Ver</button></div>
+      <label for="cbNueva">Contraseña nueva</label>
+      <div class="pw"><input id="cbNueva" type="password" autocomplete="new-password"><button class="ver" type="button" data-ver="cbNueva" aria-label="Mostrar u ocultar">Ver</button></div>
+      <p class="hint">Mínimo 8 caracteres, con al menos una letra y un número.</p>
+      <label for="cbRepite">Repite la contraseña nueva</label>
+      <div class="pw"><input id="cbRepite" type="password" autocomplete="new-password"><button class="ver" type="button" data-ver="cbRepite" aria-label="Mostrar u ocultar">Ver</button></div>
+      <button class="btn block" id="btnCambio" type="submit">Guardar contraseña</button>
+      <div class="msg mal" id="cbMsg" role="alert" hidden></div>
+    </form>
+  </section>
+
+  <!-- INICIO -->
+  <section id="vHome" hidden>
+    <div class="card">
+      <h2>Abrir una pieza</h2>
+      <p class="sub">Escanea el QR de la bitácora o escribe el folio (WOINT-NÚMERO DE PARTE-JOB).</p>
+      <form id="fFolio" class="fila" autocomplete="off" novalidate>
+        <input id="inFolio" type="search" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Folio" aria-label="Folio de la pieza">
+        <button class="btn" id="btnAbrir" type="submit">Abrir</button>
+      </form>
+      <div class="msg mal" id="fgMsg" role="alert" hidden></div>
+      <p class="hint" id="misEtapas"></p>
+    </div>
+    <div id="resultado" aria-live="polite"></div>
+  </section>
+
+  <p class="pie" id="pie"></p>
+</main>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var CFG = window.BITACORAS_CONFIG || {};
+  var API_URL = String(CFG.API_URL || '');
+  var IDLE_MS = (Number(CFG.IDLE_MIN) > 0 ? Number(CFG.IDLE_MIN) : 15) * 60000;
+  var token = null, sesion = null, idleTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, props, hijos) {
+    var n = document.createElement(tag);
+    if (props) Object.keys(props).forEach(function (k) {
+      if (k === 'class') n.className = props[k]; else if (k === 'text') n.textContent = props[k]; else n.setAttribute(k, props[k]);
+    });
+    (hijos || []).forEach(function (h) { if (h) n.appendChild(typeof h === 'string' ? document.createTextNode(h) : h); });
+    return n;
+  }
+  function mostrar(id, si) { $(id).hidden = !si; }
+  function aviso(id, texto, tipo) {
+    var n = $(id); if (!n) return;
+    if (!texto) { n.hidden = true; n.textContent = ''; return; }
+    n.className = 'msg ' + (tipo || 'mal'); n.textContent = texto; n.hidden = false;
+  }
+  function guardarToken(t) { token = t; try { if (t) sessionStorage.setItem('bit_tok', t); else sessionStorage.removeItem('bit_tok'); } catch (e) { /* sin almacenamiento: queda en memoria */ } }
+  function leerToken() { try { return sessionStorage.getItem('bit_tok') || null; } catch (e) { return null; } }
+
+  // ---------- API ----------
+  function conectado() { return API_URL && !/PEGA_AQUI/.test(API_URL); }
+  function api(fn, args) {
+    if (!conectado()) return Promise.resolve({ ok: false, error: 'La app todavía no está conectada con el servidor (falta config.js).' });
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, 45000);
+    return fetch(API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args || [] }), signal: ctrl.signal, redirect: 'follow'
+    }).then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, error: 'Sin conexión con el servidor. Revisa la red e intenta de nuevo.' }; })
+      .then(function (r) { clearTimeout(t); return r; });
+  }
+
+  // ---------- Vistas ----------
+  function irLogin(mensaje) {
+    guardarToken(null); sesion = null; detenerInactividad();
+    mostrar('barra', false); mostrar('vCambio', false); mostrar('vHome', false); mostrar('vLogin', true);
+    $('resultado').textContent = ''; $('inFolio').value = ''; $('lgPass').value = '';
+    aviso('lgMsg', mensaje || '', 'mal');
+    setTimeout(function () { ($('lgUsuario').value ? $('lgPass') : $('lgUsuario')).focus(); }, 30);
+  }
+  function irCambio() {
+    mostrar('vLogin', false); mostrar('vHome', false); mostrar('vCambio', true); mostrar('barra', true); pintarBarra();
+    ['cbActual', 'cbNueva', 'cbRepite'].forEach(function (i) { $(i).value = ''; });
+    aviso('cbMsg', '');
+    setTimeout(function () { $('cbActual').focus(); }, 30);
+  }
+  function irHome() {
+    mostrar('vLogin', false); mostrar('vCambio', false); mostrar('vHome', true); mostrar('barra', true); pintarBarra();
+    var et = (sesion.etapas || []);
+    $('misEtapas').textContent = et.length ? 'Etapas que puedes registrar: ' + et.join(', ') + '.' : '';
+    $('resultado').textContent = ''; aviso('fgMsg', '');
+    iniciarInactividad();
+    setTimeout(function () { $('inFolio').focus(); }, 30);
+  }
+  function pintarBarra() {
+    var q = $('quien'); q.textContent = '';
+    q.appendChild(document.createTextNode(sesion.nombre || sesion.usuario));
+    q.appendChild(el('small', { text: (sesion.rol || '') + ' · ' + sesion.usuario }));
+  }
+  function entrar(r) {
+    guardarToken(r.token || token); sesion = r.sesion;
+    if (sesion.debeCambiar) irCambio(); else irHome();
+  }
+
+  // ---------- Inactividad ----------
+  function reiniciarInactividad() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () {
+      var t = token; if (t) api('apiCerrarSesion', [t]);
+      irLogin('Tu sesión se cerró por inactividad.');
+    }, IDLE_MS);
+  }
+  function iniciarInactividad() {
+    reiniciarInactividad();
+    ['pointerdown', 'keydown'].forEach(function (e) { document.addEventListener(e, reiniciarInactividad, true); });
+  }
+  function detenerInactividad() {
+    clearTimeout(idleTimer);
+    ['pointerdown', 'keydown'].forEach(function (e) { document.removeEventListener(e, reiniciarInactividad, true); });
+  }
+
+  // ---------- Eventos ----------
+  document.querySelectorAll('button.ver').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var i = $(b.getAttribute('data-ver'));
+      var oculto = i.type === 'password'; i.type = oculto ? 'text' : 'password'; b.textContent = oculto ? 'Ocultar' : 'Ver';
+    });
+  });
+
+  $('fLogin').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var u = $('lgUsuario').value.trim(), p = $('lgPass').value;
+    if (!u || !p) { aviso('lgMsg', 'Escribe tu usuario y tu contraseña.'); return; }
+    $('btnLogin').disabled = true; aviso('lgMsg', '');
+    api('apiLogin', [u, p]).then(function (r) {
+      $('btnLogin').disabled = false;
+      if (!r.ok) { aviso('lgMsg', r.error || 'No se pudo iniciar sesión.'); $('lgPass').value = ''; $('lgPass').focus(); return; }
+      $('lgPass').value = ''; entrar(r);
+    });
+  });
+
+  $('fCambio').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var a = $('cbActual').value, n = $('cbNueva').value, r2 = $('cbRepite').value;
+    if (!a || !n) { aviso('cbMsg', 'Llena la contraseña actual y la nueva.'); return; }
+    if (n !== r2) { aviso('cbMsg', 'La contraseña nueva y su repetición no coinciden.'); return; }
+    $('btnCambio').disabled = true; aviso('cbMsg', '');
+    api('apiCambiarPassword', [token, a, n]).then(function (r) {
+      $('btnCambio').disabled = false;
+      if (!r.ok) { if (r.codigo === 'SESION') { irLogin(r.error); return; } aviso('cbMsg', r.error || 'No se pudo cambiar la contraseña.'); return; }
+      sesion = r.sesion; irHome();
+    });
+  });
+
+  $('btnSalir').addEventListener('click', function () {
+    var t = token; if (t) api('apiCerrarSesion', [t]);
+    irLogin('');
+  });
+
+  $('fFolio').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var f = $('inFolio').value.trim();
+    if (!f) { aviso('fgMsg', 'Escanea o escribe el folio.'); return; }
+    aviso('fgMsg', ''); $('resultado').textContent = ''; $('btnAbrir').disabled = true;
+    api('apiAbrirFolio', [token, f]).then(function (r) {
+      $('btnAbrir').disabled = false;
+      if (!r.ok) {
+        if (r.codigo === 'SESION') { irLogin(r.error); return; }
+        if (r.codigo === 'CAMBIO_PASSWORD') { sesion.debeCambiar = true; irCambio(); return; }
+        aviso('fgMsg', r.error || 'No se pudo abrir el folio.'); $('inFolio').select(); return;
+      }
+      pintarResultado(r);
+    });
+  });
+
+  // ---------- Resultado ----------
+  function pintarResultado(r) {
+    var cont = $('resultado'); cont.textContent = '';
+    if (r.estado === 'SIN_BITACORA') {
+      var caja = el('div', { class: 'sin', role: 'alert' }, [el('strong', { text: r.mensaje })]);
+      caja.appendChild(el('div', { class: 'folio', text: 'Folio ' + r.folio }));
+      if (r.detalle) caja.appendChild(el('small', { text: 'Detalle para Ingeniería: ' + r.detalle }));
+      cont.appendChild(caja);
+      return;
+    }
+    var b = r.bitacora;
+    var card = el('div', { class: 'card' });
+    card.appendChild(el('div', { class: 'cab' }, [
+      el('div', null, [el('h2', { text: 'Bitácora ' + b.codigo }), el('p', { class: 'sub', text: b.descripcion || '' })]),
+      el('span', { class: 'badge ' + (b.borrador ? 'warn' : 'ok'), text: b.estado + (b.borrador ? ' · solo administrador' : '') })
+    ]));
+    var dl = el('dl', { class: 'datos' });
+    [['Folio', r.folio], ['WOINT', r.woint], ['No. de parte', r.noParte], ['JOB', r.job]].forEach(function (p) {
+      dl.appendChild(el('dt', { text: p[0] })); dl.appendChild(el('dd', { text: p[1] }));
+    });
+    card.appendChild(dl);
+
+    var tabla = el('table');
+    tabla.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'Sección' }), el('th', { text: 'Filas' }), el('th', { text: 'Quién responde' })])]));
+    var tb = el('tbody');
+    (r.resumen.secciones || []).forEach(function (s) {
+      var quien = Object.keys(s.porQuien || {}).map(function (k) { return k + ' ' + s.porQuien[k]; }).join(' · ');
+      tb.appendChild(el('tr', null, [el('td', { text: s.titulo }), el('td', { class: 'n', text: String(s.total) }), el('td', { text: quien })]));
+    });
+    tabla.appendChild(tb); card.appendChild(tabla);
+    card.appendChild(el('p', { class: 'hint', text: 'Total: ' + r.resumen.totalFilas + ' filas. Las preguntas para responder se habilitan en la siguiente entrega.' }));
+
+    if (r.advertencias) {
+      var err = r.advertencias.filter(function (p) { return p.nivel === 'ERROR'; }).length;
+      var av = r.advertencias.length - err;
+      var d = el('details');
+      d.appendChild(el('summary', { text: 'Revisión de la bitácora (solo administrador): ' + err + ' error(es), ' + av + ' aviso(s)' }));
+      if (!r.advertencias.length) d.appendChild(el('div', { class: 'prob', text: 'Sin problemas.' }));
+      r.advertencias.forEach(function (p) {
+        var donde = (p.filas && p.filas.length) ? ' (filas ' + p.filas.join(', ') + (p.total > p.filas.length ? ' … ' + p.total + ' en total' : '') + ')' : '';
+        d.appendChild(el('div', { class: 'prob' }, [el('span', { class: 'nv ' + p.nivel, text: p.nivel }), p.texto + donde]));
+      });
+      card.appendChild(d);
+    }
+    cont.appendChild(card);
+    $('inFolio').select();
+  }
+
+  // ---------- Arranque ----------
+  mostrar('setup', !conectado());
+  var previo = leerToken();
+  if (previo && conectado()) {
+    guardarToken(previo);
+    api('apiSesion', [previo]).then(function (r) { if (r.ok) entrar({ token: previo, sesion: r.sesion }); else irLogin(''); });
+  } else {
+    irLogin('');
+  }
+})();
+</script>
+</body>
+</html>
