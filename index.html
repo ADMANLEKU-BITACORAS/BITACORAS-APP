@@ -102,6 +102,19 @@
     .prob b{display:inline-block;min-width:54px;font-size:11px;letter-spacing:.04em;}
     .prob b.ERROR{color:var(--rojo);} .prob b.AVISO{color:var(--ambar);}
 
+
+    /* Preguntas de la etapa */
+    .preg{margin:14px 0 0;padding-left:0;}
+    .preg label{margin-top:0;}
+    .preg select,.preg textarea{width:100%;padding:12px;border:1.5px solid var(--borde);border-radius:10px;font-size:16px;background:#fff;color:var(--texto);font-family:inherit;}
+    .preg-seccion{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--gris);margin:22px 0 0;padding-top:10px;border-top:1px solid var(--borde);}
+    .preg-seccion:first-child{margin-top:4px;border-top:none;padding-top:0;}
+    .preg-nota{font-size:13px;color:#334155;margin:10px 0 0;}
+    .preg-check{display:flex;gap:10px;align-items:flex-start;font-weight:500 !important;font-size:14.5px !important;}
+    .preg-check input{width:22px;height:22px;margin-top:1px;flex:none;}
+    .preg-just{margin-top:8px;}
+    .preg-previa{display:inline-block;font-size:11px;font-weight:700;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:2px 9px;margin-bottom:5px;}
+
     /* Ver / ocultar contraseña (ícono de ojo) — se agrega solo a todo input de contraseña */
     .pw-wrap{position:relative;display:block;width:100%;}
     .pw-wrap>input{width:100%;box-sizing:border-box;padding-right:42px !important;}
@@ -372,15 +385,24 @@
     });
   };
 
-  function pintarResultado(r) {
-    $('resTitulo').textContent = (r.accion && r.accion.texto && r.accion.id.indexOf('etapa:') !== 0) ? r.accion.texto : (CONTEXTO ? CONTEXTO.tituloEscaneo : 'Pieza');
-    $('resSubt').textContent = '';
+  var FORM = null; // { folio, etapa, preguntas, r }
+
+  function cabeceraPieza(r) {
     var p = $('resPieza'); p.textContent = '';
     p.appendChild(el('div', { class: 'folio-grande', text: r.folio }));
     p.appendChild(document.createTextNode('WOINT '));
     p.appendChild(el('b', { text: r.woint })); p.appendChild(document.createTextNode(' · No. parte ')); p.appendChild(el('b', { text: r.noParte }));
     p.appendChild(document.createTextNode(' · JOB ')); p.appendChild(el('b', { text: r.job }));
+  }
+  function banner(clase, texto) { return el('div', { class: clase, role: 'status', text: texto }); }
+
+  function pintarResultado(r) {
+    FORM = null;
+    $('resTitulo').textContent = (r.accion && r.accion.texto && r.accion.id.indexOf('etapa:') !== 0) ? r.accion.texto : (CONTEXTO ? CONTEXTO.tituloEscaneo : 'Pieza');
+    $('resSubt').textContent = '';
+    cabeceraPieza(r);
     var c = $('resCuerpo'); c.textContent = '';
+    $('btnOtra').hidden = false;
 
     if (r.estado === 'SIN_BITACORA') {
       var caja = el('div', { class: 'sin-bitacora', role: 'alert' }, [el('strong', { text: r.mensaje })]);
@@ -388,6 +410,20 @@
       c.appendChild(caja);
       return mostrarPantalla('p-resultado');
     }
+    if (r.etapa) { $('resTitulo').textContent = 'Etapa ' + r.accion.etapa; return pintarEtapa(r, r.etapa, ''); }
+    if (r.entrega) {
+      var en = r.entrega;
+      c.appendChild(banner(en.estado === 'ENTREGADA' ? 'banner-ok' : 'banner-par', en.mensaje));
+      if (en.aviso) c.appendChild(banner('banner-error', en.aviso));
+      c.appendChild(el('p', { class: 'campo-ayuda', text: 'Bitácora ' + r.bitacora.codigo + (r.bitacora.borrador ? ' (borrador: solo administrador)' : '') + '.' }));
+      return mostrarPantalla('p-resultado');
+    }
+    pintarResumen(r, c);
+    mostrarPantalla('p-resultado');
+  }
+
+  /** Resumen de la bitácora (opciones que todavía no registran: inspecciones y HOLD). */
+  function pintarResumen(r, c) {
     var b = r.bitacora;
     var h = el('h2', null, ['Bitácora ' + b.codigo, el('span', { class: 'etiqueta-estado ' + (b.borrador ? 'borrador' : 'ok'), text: b.estado + (b.borrador ? ' · solo administrador' : '') })]);
     c.appendChild(h);
@@ -401,7 +437,7 @@
     });
     t.appendChild(tb); c.appendChild(t);
     var accion = r.accion ? r.accion.texto : '';
-    c.appendChild(el('p', { class: 'campo-ayuda', text: 'La pieza corresponde a esta bitácora (' + r.resumen.totalFilas + ' filas). ' + (accion ? '«' + accion + '» ' : 'El registro ') + 'se habilita en la siguiente entrega.' }));
+    c.appendChild(el('p', { class: 'campo-ayuda', text: 'La pieza corresponde a esta bitácora (' + r.resumen.totalFilas + ' filas). «' + accion + '» se habilita en una próxima entrega.' }));
     if (r.advertencias) {
       var err = r.advertencias.filter(function (x) { return x.nivel === 'ERROR'; }).length;
       var d = el('details', { class: 'revision' });
@@ -413,7 +449,131 @@
       });
       c.appendChild(d);
     }
+  }
+
+  // ---------- Preguntas de la etapa ----------
+  var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)' };
+
+  function pintarEtapa(r, info, avisoOk) {
+    var c = $('resCuerpo'); c.textContent = '';
+    if (avisoOk) c.appendChild(banner('banner-ok', avisoOk));
+    if (info.estado !== 'DISPONIBLE') {
+      var clase = (info.estado === 'COMPLETA' || info.estado === 'SIN_PREGUNTAS') ? 'banner-par' : 'banner-error';
+      c.appendChild(banner(clase, info.mensaje));
+      return mostrarPantalla('p-resultado');
+    }
+    FORM = { folio: r.folio, etapa: r.accion.etapa, preguntas: info.preguntas, r: r };
+    $('btnOtra').hidden = true;
+    var prog = el('p', { class: 'campo-ayuda', text: 'Faltan ' + info.pendientes + ' de ' + info.total + ' pregunta(s)' + (info.intento > 1 ? ' · intento ' + info.intento : '') + '. Puedes responder solo lo que ya revisaste y volver a escanear la pieza después.' });
+    c.appendChild(prog);
+    c.appendChild(el('div', { class: 'banner-error', id: 'errForm', role: 'alert', hidden: 'hidden' }));
+    var form = el('div', { id: 'formEtapa' });
+    info.preguntas.forEach(function (q, i) { form.appendChild(dibujarPregunta(q, i)); });
+    c.appendChild(form);
+    var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnGuardarEtapa', text: 'Guardar respuestas' });
+    btn.addEventListener('click', guardarEtapa);
+    c.appendChild(btn);
     mostrarPantalla('p-resultado');
+  }
+
+  function dibujarPregunta(q, i) {
+    if (q.tipo === 'seccion') return el('h2', { class: 'preg-seccion', text: q.texto });
+    if (q.tipo === 'nota') return el('p', { class: 'preg-nota', text: q.texto });
+    var id = 'q_' + i;
+    var w = el('div', { class: 'preg', 'data-clave': q.clave });
+    if (q.previa) w.appendChild(el('span', { class: 'preg-previa', text: 'Antes: ' + q.previa }));
+    if (q.tipo === 'checkbox') {
+      var l = el('label', { class: 'preg-check' });
+      var cb = el('input', { type: 'checkbox', id: id });
+      l.appendChild(cb); l.appendChild(el('span', { text: q.etiqueta }));
+      w.appendChild(l); return w;
+    }
+    w.appendChild(el('label', { for: id, text: q.etiqueta + (q.opcional ? ' (opcional)' : '') }));
+    if (q.tipo === 'disposicion') {
+      var sel = el('select', { id: id });
+      sel.appendChild(el('option', { value: '', text: 'Selecciona...' }));
+      (q.opciones.length ? q.opciones : ['A', 'AD', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: ETIQ_DISP[o] || o })); });
+      w.appendChild(sel);
+      var caja = el('div', { class: 'preg-just', hidden: 'hidden' });
+      caja.appendChild(el('label', { for: id + '_j', text: 'Justificación (obligatoria si no es "A")' }));
+      var ta = el('textarea', { id: id + '_j', rows: '2' });
+      ta.addEventListener('input', function () { mayus(ta); });
+      caja.appendChild(ta); w.appendChild(caja);
+      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A'; });
+      return w;
+    }
+    if (q.tipo === 'select') {
+      var s2 = el('select', { id: id });
+      s2.appendChild(el('option', { value: '', text: 'Selecciona...' }));
+      q.opciones.forEach(function (o) { s2.appendChild(el('option', { value: o, text: o })); });
+      w.appendChild(s2); return w;
+    }
+    if (q.tipo === 'lista_check') {
+      var oculto = el('input', { type: 'hidden', id: id });
+      w.appendChild(oculto);
+      q.opciones.forEach(function (o) {
+        var l2 = el('label', { class: 'preg-check' });
+        var c2 = el('input', { type: 'checkbox' });
+        c2.addEventListener('change', function () {
+          var act = oculto.value ? oculto.value.split(', ') : [];
+          var pos = act.indexOf(o);
+          if (c2.checked && pos === -1) act.push(o);
+          if (!c2.checked && pos !== -1) act.splice(pos, 1);
+          oculto.value = act.join(', ');
+        });
+        l2.appendChild(c2); l2.appendChild(el('span', { text: o })); w.appendChild(l2);
+      });
+      return w;
+    }
+    var inp = q.tipo === 'textarea' ? el('textarea', { id: id, rows: '3' }) : el('input', { type: q.tipo === 'number' ? 'number' : 'text', id: id, inputmode: q.tipo === 'number' ? 'decimal' : 'text' });
+    if (q.tipo === 'text' || q.tipo === 'textarea') inp.addEventListener('input', function () { mayus(inp); });
+    w.appendChild(inp);
+    return w;
+  }
+  function mayus(n) {
+    var a = n.selectionStart, b = n.selectionEnd; n.value = n.value.toUpperCase();
+    try { n.setSelectionRange(a, b); } catch (e) { /* no-op */ }
+  }
+
+  function recolectar() {
+    var resp = {}, error = '';
+    FORM.preguntas.forEach(function (q, i) {
+      if (!q.clave) return;
+      var id = 'q_' + i, n = $(id);
+      if (!n) return;
+      if (q.tipo === 'checkbox') { if (n.checked) resp[q.clave] = 'SI'; return; }
+      var v = String(n.value || '').trim();
+      if (!v) return;
+      resp[q.clave] = v;
+      if (q.tipo === 'disposicion' && v !== 'A') {
+        var j = String($(id + '_j').value || '').trim();
+        if (!j && !error) error = 'Falta la justificación de "' + q.etiqueta + '" (elegiste ' + v + ').';
+        resp[q.clave + '_JUSTIFICACION'] = j;
+      }
+    });
+    return { resp: resp, error: error };
+  }
+
+  function guardarEtapa() {
+    if (!FORM) return;
+    var f = FORM, rec = recolectar();
+    limpiarError('errForm');
+    if (rec.error) { ponerError('errForm', rec.error); $('errForm').scrollIntoView({ block: 'center' }); return; }
+    if (!Object.keys(rec.resp).length) { ponerError('errForm', 'Responde al menos una pregunta.'); return; }
+    conBotonCargando($('btnGuardarEtapa'), 'Guardando...', function () { return api('apiGuardarEtapa', [TOKEN, f.folio, f.etapa, rec.resp]); }).then(function (r) {
+      if (!r.ok) {
+        if (r.codigo === 'SESION') { irLogin(r.error); return; }
+        if (r.codigo === 'CAMBIO_PASSWORD') { SESION.debeCambiar = true; entrar({ sesion: SESION }); return; }
+        ponerError('errForm', r.error || 'No se pudo guardar.'); $('errForm').scrollIntoView({ block: 'center' }); return;
+      }
+      if (r.resultado === 'EN_CURSO' && r.etapa) { return pintarEtapa(f.r, r.etapa, r.mensaje); }
+      var c = $('resCuerpo'); c.textContent = '';
+      FORM = null; $('btnOtra').hidden = false;
+      var clase = r.resultado === 'COMPLETA' ? 'banner-ok' : (r.resultado === 'HOLD' ? 'banner-error' : 'banner-par');
+      c.appendChild(banner(clase, r.mensaje));
+      if (r.aviso) c.appendChild(banner('banner-error', r.aviso));
+      window.scrollTo(0, 0);
+    });
   }
 
   // ---------- Cámara QR (mismo método de la app original, jsQR dentro de esta página) ----------
