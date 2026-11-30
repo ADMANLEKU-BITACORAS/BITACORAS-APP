@@ -115,6 +115,19 @@
     .preg-just{margin-top:8px;}
     .preg-previa{display:inline-block;font-size:11px;font-weight:700;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:2px 9px;margin-bottom:5px;}
 
+    /* Placas de operador */
+    .btn-oscuro{background:#0f172a;color:#fff;}
+    .placa-chips{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px;}
+    .placa-vacia{font-size:13px;color:var(--gris);}
+    .placa-chip{display:inline-flex;align-items:center;gap:6px;background:#eff6ff;border:1.5px solid #bfdbfe;color:#1e3a8a;border-radius:999px;padding:6px 8px 6px 12px;font-size:14px;}
+    .placa-x{border:none;background:#dbeafe;color:#1e3a8a;width:24px;height:24px;border-radius:50%;font-size:16px;line-height:1;cursor:pointer;padding:0;}
+    .placa-cam{margin-top:12px;}
+    .placa-video{width:100%;max-width:320px;border-radius:12px;background:#0f172a;display:block;margin:0 auto;}
+    .placa-manual{width:100%;margin-top:10px;padding:11px 12px;border:1.5px solid var(--borde);border-radius:10px;font-size:15px;font-family:inherit;}
+    .placa-msg{font-size:13px;margin-top:6px;min-height:18px;}
+    .placa-bien{color:#166534;}
+    .placa-mal{color:#b91c1c;}
+
     /* Ver / ocultar contraseña (ícono de ojo) — se agrega solo a todo input de contraseña */
     .pw-wrap{position:relative;display:block;width:100%;}
     .pw-wrap>input{width:100%;box-sizing:border-box;padding-right:42px !important;}
@@ -397,6 +410,7 @@
   function banner(clase, texto) { return el('div', { class: clase, role: 'status', text: texto }); }
 
   function pintarResultado(r) {
+    cerrarCamara();
     FORM = null;
     $('resTitulo').textContent = (r.accion && r.accion.texto && r.accion.id.indexOf('etapa:') !== 0) ? r.accion.texto : (CONTEXTO ? CONTEXTO.tituloEscaneo : 'Pieza');
     $('resSubt').textContent = '';
@@ -455,6 +469,7 @@
   var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)' };
 
   function pintarEtapa(r, info, avisoOk) {
+    cerrarCamara();
     var c = $('resCuerpo'); c.textContent = '';
     if (avisoOk) c.appendChild(banner('banner-ok', avisoOk));
     if (info.estado !== 'DISPONIBLE') {
@@ -502,6 +517,7 @@
       sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A'; });
       return w;
     }
+    if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
     if (q.tipo === 'select') {
       var s2 = el('select', { id: id });
       s2.appendChild(el('option', { value: '', text: 'Selecciona...' }));
@@ -530,6 +546,59 @@
     w.appendChild(inp);
     return w;
   }
+  // ---------- Pregunta de placa: el líder escanea la placa colgada del técnico (QR "AL-07 JUAN") ----------
+  function parsearPlaca(texto) {
+    var t = String(texto || '').trim().toUpperCase();
+    var m = /^AL[\s\-_]*(\d{1,4})(?!\d)[\s\-_:.]*(.*)$/.exec(t);
+    if (!m) return null;
+    var nombre = m[2].replace(/[^A-ZÁÉÍÓÚÜÑ' \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return { codigo: 'AL-' + m[1], nombre: nombre };
+  }
+  function dibujarPlaca(q, id, w) {
+    var lista = [];                       // [{codigo, nombre}]
+    var oculto = el('input', { type: 'hidden', id: id });
+    var chips = el('div', { class: 'placa-chips', id: id + '_chips' });
+    var msg = el('div', { class: 'placa-msg', id: id + '_msg', role: 'status' });
+    function pintar() {
+      oculto.value = lista.map(function (p) { return p.nombre ? p.codigo + ' ' + p.nombre : p.codigo; }).join(',');
+      chips.textContent = '';
+      if (!lista.length) chips.appendChild(el('span', { class: 'placa-vacia', text: 'Aún no has escaneado ninguna placa.' }));
+      lista.forEach(function (p, i) {
+        var chip = el('span', { class: 'placa-chip' }, [el('b', { text: p.codigo }), p.nombre ? ' ' + p.nombre : '']);
+        var x = el('button', { type: 'button', class: 'placa-x', 'aria-label': 'Quitar ' + p.codigo, text: '×' });
+        x.addEventListener('click', function () { lista.splice(i, 1); msg.textContent = ''; pintar(); });
+        chip.appendChild(x); chips.appendChild(chip);
+      });
+    }
+    function agregar(texto) {
+      var p = parsearPlaca(texto);
+      if (!p) { msg.className = 'placa-msg placa-mal'; msg.textContent = 'Ese código no es una placa de empleado (debe verse como AL-07 JUAN).'; return false; }
+      if (lista.some(function (x) { return x.codigo === p.codigo; })) { msg.className = 'placa-msg placa-mal'; msg.textContent = p.codigo + ' ya estaba agregado.'; return 'dup'; }
+      lista.push(p); msg.className = 'placa-msg placa-bien'; msg.textContent = 'Agregado: ' + p.codigo + (p.nombre ? ' ' + p.nombre : '') + '.'; pintar(); return true;
+    }
+    var caja = el('div', { class: 'oculto placa-cam', id: id + '_cam' });
+    var video = el('video', { autoplay: 'autoplay', playsinline: 'playsinline', muted: 'muted', class: 'placa-video' });
+    video.muted = true;
+    var canvas = el('canvas', { style: 'display:none;' });
+    var estado = el('p', { class: 'huella-estado', text: 'Cargando cámara...' });
+    var cancelar = el('button', { type: 'button', class: 'btn-link', text: 'Cancelar cámara' });
+    caja.appendChild(video); caja.appendChild(canvas); caja.appendChild(estado); caja.appendChild(cancelar);
+    cancelar.addEventListener('click', cerrarCamara);
+    var boton = el('button', { type: 'button', class: 'btn btn-oscuro', id: id + '_scan', text: 'Escanear placa' });
+    boton.addEventListener('click', function () {
+      msg.textContent = '';
+      boton.hidden = true;
+      abrirCamara({ box: caja, video: video, canvas: canvas, estado: estado, alCerrar: function () { boton.hidden = false; } },
+        function (texto) { agregar(texto); }, 'Apunta la cámara a la placa del técnico...');
+    });
+    var manual = el('input', { type: 'text', id: id + '_man', class: 'placa-manual', placeholder: 'o escribe / escanea con pistola: AL-07 JUAN', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
+    manual.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); /* se limpia al agregar o si ya estaba; si no es placa se queda para corregirlo */ if (manual.value.trim() && agregar(manual.value)) manual.value = ''; }
+    });
+    w.appendChild(oculto); w.appendChild(chips); w.appendChild(boton); w.appendChild(caja); w.appendChild(manual); w.appendChild(msg);
+    pintar();
+    return w;
+  }
   function mayus(n) {
     var a = n.selectionStart, b = n.selectionEnd; n.value = n.value.toUpperCase();
     try { n.setSelectionRange(a, b); } catch (e) { /* no-op */ }
@@ -542,6 +611,10 @@
       var id = 'q_' + i, n = $(id);
       if (!n) return;
       if (q.tipo === 'checkbox') { if (n.checked) resp[q.clave] = 'SI'; return; }
+      if (q.tipo === 'placa') {
+        var man = $(id + '_man');
+        if (man && man.value.trim() && !error) error = 'Tienes una placa escrita en "' + q.etiqueta + '" sin agregar: presiona Enter para agregarla o bórrala.';
+      }
       var v = String(n.value || '').trim();
       if (!v) return;
       resp[q.clave] = v;
@@ -577,47 +650,58 @@
   }
 
   // ---------- Cámara QR (mismo método de la app original, jsQR dentro de esta página) ----------
-  var QR_STREAM = null, QR_ANIMFRAME = null, QR_ACTIVA = false;
-  window.abrirCamaraQR = function () {
-    limpiarError('errEscaneo');
-    if (!window.jsQR) { ponerError('errEscaneo', 'La librería de lectura de QR no cargó. Recarga la página.'); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { ponerError('errEscaneo', 'Este navegador no permite usar la cámara (se necesita https). Escribe el folio.'); return; }
-    QR_ACTIVA = true;
-    $('bloqueCamaraQR').className = ''; $('btnUsarCamaraQR').hidden = true; $('estadoQR').textContent = 'Cargando cámara...';
+  // Una sola cámara a la vez; la usan la pantalla de folio y los botones "Escanear placa" del formulario.
+  var CAM = { stream: null, anim: null, activa: false, refs: null, onCodigo: null };
+  function abrirCamara(refs, onCodigo, textoApunta) {
+    cerrarCamara();
+    refs.box.className = '';
+    if (!window.jsQR) { refs.estado.textContent = 'La librería de lectura de QR no cargó. Recarga la página.'; return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { refs.estado.textContent = 'Este navegador no permite usar la cámara (se necesita https). Escribe el dato.'; return; }
+    CAM.activa = true; CAM.refs = refs; CAM.onCodigo = onCodigo;
+    refs.estado.textContent = 'Cargando cámara...';
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (stream) {
-      if (!QR_ACTIVA) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      QR_STREAM = stream; $('videoQR').srcObject = stream;
-      $('estadoQR').textContent = 'Apunta la cámara al código QR de la pieza...';
-      QR_ANIMFRAME = requestAnimationFrame(tickCamaraQR);
+      if (!CAM.activa || CAM.refs !== refs) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      CAM.stream = stream; refs.video.srcObject = stream;
+      refs.estado.textContent = textoApunta;
+      CAM.anim = requestAnimationFrame(tickCamara);
     }).catch(function (err) {
-      $('estadoQR').textContent = 'No se pudo abrir la cámara (' + (err && err.message ? err.message : err) + ').';
+      refs.estado.textContent = 'No se pudo abrir la cámara (' + (err && err.message ? err.message : err) + ').';
     });
-  };
-  function cerrarCamaraQR() {
-    QR_ACTIVA = false;
-    if (QR_ANIMFRAME) { cancelAnimationFrame(QR_ANIMFRAME); QR_ANIMFRAME = null; }
-    if (QR_STREAM) { QR_STREAM.getTracks().forEach(function (t) { t.stop(); }); QR_STREAM = null; }
-    var v = $('videoQR'); if (v) v.srcObject = null;
-    $('bloqueCamaraQR').className = 'oculto'; $('btnUsarCamaraQR').hidden = false;
   }
-  window.cerrarCamaraQR = cerrarCamaraQR;
-  function tickCamaraQR() {
-    if (!QR_ACTIVA) return;
-    var video = $('videoQR');
-    if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) { QR_ANIMFRAME = requestAnimationFrame(tickCamaraQR); return; }
-    var canvas = $('canvasQR'); canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  function cerrarCamara() {
+    CAM.activa = false;
+    if (CAM.anim) { cancelAnimationFrame(CAM.anim); CAM.anim = null; }
+    if (CAM.stream) { CAM.stream.getTracks().forEach(function (t) { t.stop(); }); CAM.stream = null; }
+    var r = CAM.refs; CAM.refs = null; CAM.onCodigo = null;
+    if (r) { try { r.video.srcObject = null; } catch (e) { /* no-op */ } r.box.className = 'oculto'; if (r.alCerrar) r.alCerrar(); }
+  }
+  function tickCamara() {
+    if (!CAM.activa || !CAM.refs) return;
+    var video = CAM.refs.video;
+    if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) { CAM.anim = requestAnimationFrame(tickCamara); return; }
+    var canvas = CAM.refs.canvas; canvas.width = video.videoWidth; canvas.height = video.videoHeight;
     var ctx = canvas.getContext('2d'); ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     var img = ctx.getImageData(0, 0, canvas.width, canvas.height);
     var cod = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
     if (cod && cod.data && cod.data.trim()) {
-      $('estadoQR').textContent = 'Código detectado: ' + cod.data;
-      $('inFolio').value = cod.data.trim();
-      cerrarCamaraQR();
-      window.escanearFolio();
+      var cb = CAM.onCodigo, texto = cod.data.trim();
+      cerrarCamara();
+      if (cb) cb(texto);
       return;
     }
-    QR_ANIMFRAME = requestAnimationFrame(tickCamaraQR);
+    CAM.anim = requestAnimationFrame(tickCamara);
   }
+  function refsCamaraFolio() {
+    return { box: $('bloqueCamaraQR'), video: $('videoQR'), canvas: $('canvasQR'), estado: $('estadoQR'), alCerrar: function () { $('btnUsarCamaraQR').hidden = false; } };
+  }
+  window.abrirCamaraQR = function () {
+    limpiarError('errEscaneo');
+    if (!window.jsQR) { ponerError('errEscaneo', 'La librería de lectura de QR no cargó. Recarga la página.'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { ponerError('errEscaneo', 'Este navegador no permite usar la cámara (se necesita https). Escribe el folio.'); return; }
+    $('btnUsarCamaraQR').hidden = true;
+    abrirCamara(refsCamaraFolio(), function (texto) { $('estadoQR').textContent = 'Código detectado: ' + texto; $('inFolio').value = texto; window.escanearFolio(); }, 'Apunta la cámara al código QR de la pieza...');
+  };
+  window.cerrarCamaraQR = cerrarCamara;
 
   // ---------- Arranque ----------
   agregarOjos();
