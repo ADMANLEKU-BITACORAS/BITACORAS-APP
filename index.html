@@ -268,7 +268,7 @@
   <section id="p-placas" class="pantalla ancha" hidden>
     <div class="tarjeta">
       <h1>Placas de personal (QR)</h1>
-      <p class="subt placas-ui">Cada QR contiene el texto de la placa, por ejemplo <b>AL-07 JUAN</b>. Los datos salen de la pestaña PERSONAL del libro de bitácoras (CODIGO, NOMBRE, NOMBRE_EN_PLACA opcional, AREA, ACTIVO).</p>
+      <p class="subt placas-ui">Cada QR contiene el texto de la placa, por ejemplo <b>AL-07 JUAN</b>. Los datos salen de la hoja USUARIOS_BITACORAS (USUARIO = código AL-07, NOMBRE, ROL, ETAPAS_QUE_REGISTRA, ACTIVO y, opcional, NOMBRE_EN_PLACA). Los técnicos que no inician sesión llevan ROL = TECNICO.</p>
       <div class="banner-error" id="errPlacas" role="alert" hidden></div>
       <div class="banner-par placas-aviso" id="avisoPlacas" hidden></div>
       <div class="placas-barra placas-ui">
@@ -2741,7 +2741,6 @@ var qrcode = function() {
       PLACAS = r.personas || [];
       var av = $('avisoPlacas');
       var msgs = (r.avisos || []).slice();
-      if (r.creada) msgs.unshift('Se creó la pestaña ' + r.hoja + ' en el libro de bitácoras. Llénala y pulsa Recargar.');
       av.textContent = msgs.join(' '); av.hidden = !msgs.length;
       pintarPlacas();
     });
@@ -2757,7 +2756,7 @@ var qrcode = function() {
     var n = 0, malas = 0;
     PLACAS.forEach(function (p) {
       if (!p.activo && !inact) return;
-      var hay = (p.codigo + ' ' + p.nombre + ' ' + p.nombrePlaca + ' ' + p.area).toUpperCase();
+      var hay = (p.codigo + ' ' + p.nombre + ' ' + p.nombrePlaca + ' ' + p.rol + ' ' + p.area).toUpperCase();
       if (term && hay.indexOf(term) === -1) return;
       n++;
       var tieneProb = p.problemas && p.problemas.length;
@@ -2769,7 +2768,7 @@ var qrcode = function() {
         card.appendChild(qr);
       }
       card.appendChild(el('div', { class: 'placa-texto', text: p.texto || p.codigo }));
-      card.appendChild(el('div', { class: 'placa-sub', text: [p.nombre, p.area, p.activo ? '' : 'INACTIVO'].filter(Boolean).join(' · ') }));
+      card.appendChild(el('div', { class: 'placa-sub', text: [p.nombre, p.rol, p.area, p.activo ? '' : 'INACTIVO'].filter(Boolean).join(' · ') }));
       (p.problemas || []).forEach(function (m) { card.appendChild(el('div', { class: 'placa-prob', text: '⚠ ' + m + ' (fila ' + p.fila + ')' })); });
       if (p.texto && !tieneProb) {
         var lab = el('label', { class: 'placa-sel' });
@@ -2782,7 +2781,7 @@ var qrcode = function() {
       }
       grid.appendChild(card);
     });
-    $('placasConteo').textContent = n + ' persona(s) mostradas' + (malas ? ' · ' + malas + ' con problemas (corrígelas en la pestaña PERSONAL)' : '') + '.';
+    $('placasConteo').textContent = n + ' persona(s) mostradas' + (malas ? ' · ' + malas + ' con problemas (corrígelas en USUARIOS_BITACORAS)' : '') + '.';
   }
   function descargarSVG(p) {
     var blob = new Blob([svgQR(p.texto)], { type: 'image/svg+xml' });
