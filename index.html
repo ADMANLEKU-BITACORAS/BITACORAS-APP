@@ -64,6 +64,8 @@
     .banner-error[hidden]{display:none;}
     .banner-ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13.5px;
       padding:11px 13px;border-radius:10px;margin-bottom:14px;line-height:1.4;}
+    .banner-alerta{background:#fff7e0;border:2px solid #d97706;color:#7c2d12;font-size:14px;font-weight:600;padding:10px 12px;border-radius:8px;margin:8px 0;}
+    .banner-alerta[hidden]{display:none;}
     .banner-par{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;
       padding:9px 12px;border-radius:10px;margin:10px 0 4px;line-height:1.45;}
 
@@ -2865,8 +2867,10 @@ var qrcode = function() {
       c.appendChild(caja);
       return mostrarPantalla('p-resultado');
     }
-    if (r.etapa) { $('resTitulo').textContent = 'Etapa ' + r.accion.etapa; return pintarEtapa(r, r.etapa, ''); }
+    if (r.etapa) { $('resTitulo').textContent = r.accion.id === 'insp_supervisor' ? 'Inspección de Supervisor' : 'Etapa ' + r.accion.etapa; return pintarEtapa(r, r.etapa, ''); }
     if (r.hold) return pintarHold(r, r.hold);
+    if (r.inspeccion) return pintarInspeccion(r, r.inspeccion);
+    if (r.autorizacion) return pintarAutorizacion(r, r.autorizacion);
     if (r.entrega) {
       var en = r.entrega;
       c.appendChild(banner(en.estado === 'ENTREGADA' ? 'banner-ok' : 'banner-par', en.mensaje));
@@ -2917,7 +2921,7 @@ var qrcode = function() {
     }
     $('btnOtra').hidden = true;
     var caja = el('div', { class: 'pieza-resumen' });
-    caja.appendChild(el('div', {}, [el('b', { text: 'Etapa donde se mandó a HOLD: ' }), h.etapaHold || 'no identificada']));
+    caja.appendChild(el('div', {}, [el('b', { text: 'Etapa donde se mandó a HOLD: ' }), nomEtapa(h.etapaHold) || 'no identificada']));
     caja.appendChild(el('div', {}, [el('b', { text: 'Motivo: ' }), h.motivo || '(sin motivo registrado)']));
     if (h.mandadoPor || h.desde) caja.appendChild(el('div', {}, [el('b', { text: 'Lo mandó: ' }), (h.mandadoPor || '—') + (h.desde ? ' · ' + h.desde.replace('T', ' ').slice(0, 16) : '')]));
     c.appendChild(caja);
@@ -2933,10 +2937,16 @@ var qrcode = function() {
 
     var bloqueRe = el('div', { id: 'hBloqueRe', hidden: 'hidden' });
     var wEt = el('div', { class: 'preg' });
-    wEt.appendChild(el('label', { for: 'hEtapa', text: 'Etapa de la bitácora que se reabre para el retrabajo' }));
+    wEt.appendChild(el('label', { for: 'hEtapa', text: 'Departamento que hará el retrabajo' }));
     var et = el('select', { id: 'hEtapa' });
     et.appendChild(el('option', { value: '', text: 'Selecciona...' }));
-    (h.retrabajo || []).forEach(function (e) { et.appendChild(el('option', { value: e, text: e + (e === h.etapaHold ? ' (la del HOLD)' : '') })); });
+    var ETQ_ST = { COMPLETA: 'ya registrada', EN_CURSO: 'en curso', HOLD: 'en HOLD', SIN_INICIAR: 'aún sin registrar' };
+    (h.retrabajo || []).forEach(function (e) {
+      var st = (h.etapasEstado && h.etapasEstado[e]) || '';
+      var pistas = [];
+      if (e === h.etapaHold) pistas.push('la del HOLD'); else if (ETQ_ST[st]) pistas.push(ETQ_ST[st]);
+      et.appendChild(el('option', { value: e, text: e + (pistas.length ? ' (' + pistas.join(', ') + ')' : '') }));
+    });
     wEt.appendChild(et); bloqueRe.appendChild(wEt);
     var wTi = el('div', { class: 'preg' });
     wTi.appendChild(el('label', { for: 'hTipo', text: 'Tipo de hallazgo' }));
@@ -2945,7 +2955,7 @@ var qrcode = function() {
     ti.appendChild(el('option', { value: 'PRODUCTO', text: 'Producto' }));
     ti.appendChild(el('option', { value: 'DOCUMENTACION', text: 'Documentación' }));
     wTi.appendChild(ti); bloqueRe.appendChild(wTi);
-    bloqueRe.appendChild(el('p', { class: 'campo-ayuda', text: 'Al terminar el retrabajo, la pieza deberá pasar otra vez por inspección de Calidad.' }));
+    bloqueRe.appendChild(el('p', { class: 'campo-ayuda', text: 'Puedes asignarlo a cualquier departamento. Al terminar el retrabajo, la pieza deberá pasar por una inspección de Calidad (disposición y justificación) antes de continuar.' }));
     c.appendChild(bloqueRe);
     dec.addEventListener('change', function () { bloqueRe.hidden = dec.value !== 'RETRABAJO'; if (dec.value === 'RETRABAJO' && h.etapaHold && !et.value) et.value = h.etapaHold; });
 
@@ -2959,7 +2969,7 @@ var qrcode = function() {
     btn.addEventListener('click', function () {
       limpiarError('errHold');
       if (!dec.value) { ponerError('errHold', 'Elige si la pieza se aprueba o va a retrabajo.'); return; }
-      if (dec.value === 'RETRABAJO' && !et.value) { ponerError('errHold', 'Elige la etapa que se reabre.'); return; }
+      if (dec.value === 'RETRABAJO' && !et.value) { ponerError('errHold', 'Elige el departamento que hará el retrabajo.'); return; }
       if (dec.value === 'RETRABAJO' && !ti.value) { ponerError('errHold', 'Indica el tipo de hallazgo.'); return; }
       if (!com.value.trim()) { ponerError('errHold', 'Escribe un comentario.'); return; }
       conBotonCargando(btn, 'Liberando...', function () { return api('apiLiberarHold', [TOKEN, r.folio, dec.value, et.value, ti.value, com.value.trim()]); }).then(function (x) {
@@ -2977,15 +2987,118 @@ var qrcode = function() {
     mostrarPantalla('p-resultado');
   }
 
+  // ---------- Inspección de Calidad del retrabajo (Calidad / administrador) ----------
+  // ---------- Autorizar desviación AD (supervisor / administrador) ----------
+  function pintarAutorizacion(r, a) {
+    cerrarCamara();
+    var c = $('resCuerpo'); c.textContent = '';
+    if (a.estado !== 'PENDIENTE') {
+      c.appendChild(banner(a.estado === 'SIN_PENDIENTE' ? 'banner-par' : 'banner-error', a.mensaje));
+      return mostrarPantalla('p-resultado');
+    }
+    $('btnOtra').hidden = true;
+    var caja = el('div', { class: 'pieza-resumen' });
+    caja.appendChild(el('div', {}, [el('b', { text: 'Etapa: ' }), a.nombreEtapa || a.etapa]));
+    if (a.lider) caja.appendChild(el('div', {}, [el('b', { text: 'Desviación marcada por: ' }), a.lider + (a.desde ? ' · ' + a.desde.replace('T', ' ').slice(0, 16) : '')]));
+    c.appendChild(caja);
+    var lista = el('div', { class: 'pieza-resumen', id: 'adLista' });
+    lista.appendChild(el('b', { text: 'Preguntas con AD:' }));
+    (a.preguntas || []).forEach(function (q) { lista.appendChild(el('div', {}, ['• ' + q.etiqueta + (q.justificacion ? ' — ' : ''), q.justificacion ? el('i', { text: q.justificacion }) : ''])); });
+    c.appendChild(lista);
+    c.appendChild(el('div', { class: 'banner-error', id: 'errAD', role: 'alert', hidden: 'hidden' }));
+    var wDec = el('div', { class: 'preg' });
+    wDec.appendChild(el('label', { for: 'adDec', text: '1. Decisión' }));
+    var dec = el('select', { id: 'adDec' });
+    dec.appendChild(el('option', { value: '', text: 'Selecciona...' }));
+    dec.appendChild(el('option', { value: 'ACEPTAR', text: 'Aceptar la desviación (continúa)' }));
+    dec.appendChild(el('option', { value: 'HOLD', text: 'Mandar a HOLD (NCR)' }));
+    wDec.appendChild(dec); c.appendChild(wDec);
+    var wCom = el('div', { class: 'preg' });
+    wCom.appendChild(el('label', { for: 'adCom', text: '2. Comentario' }));
+    var com = el('textarea', { id: 'adCom', rows: '3' });
+    com.addEventListener('input', function () { mayus(com); });
+    wCom.appendChild(com); c.appendChild(wCom);
+    var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnAutorizarAD', text: 'Registrar decisión' });
+    btn.addEventListener('click', function () {
+      limpiarError('errAD');
+      if (!dec.value) { ponerError('errAD', 'Elige si se acepta la desviación o la pieza va a HOLD.'); return; }
+      if (!com.value.trim()) { ponerError('errAD', 'Escribe un comentario de la decisión.'); return; }
+      conBotonCargando(btn, 'Registrando...', function () { return api('apiAutorizarAD', [TOKEN, r.folio, dec.value, com.value.trim()]); }).then(function (x) {
+        if (!x.ok) {
+          if (x.codigo === 'SESION') { irLogin(x.error); return; }
+          ponerError('errAD', x.error || 'No se pudo registrar.'); $('errAD').scrollIntoView({ block: 'center' }); return;
+        }
+        c.textContent = ''; $('btnOtra').hidden = false;
+        c.appendChild(banner(x.resultado === 'ACEPTADA' ? 'banner-ok' : 'banner-error', x.mensaje));
+        if (x.aviso) c.appendChild(banner('banner-error', x.aviso));
+        window.scrollTo(0, 0);
+      });
+    });
+    c.appendChild(btn);
+    mostrarPantalla('p-resultado');
+  }
+
+  function pintarInspeccion(r, h) {
+    cerrarCamara();
+    var c = $('resCuerpo'); c.textContent = '';
+    if (h.estado !== 'PENDIENTE') {
+      c.appendChild(banner(h.estado === 'SIN_PENDIENTE' ? 'banner-par' : 'banner-error', h.mensaje));
+      return mostrarPantalla('p-resultado');
+    }
+    $('btnOtra').hidden = true;
+    var caja = el('div', { class: 'pieza-resumen' });
+    caja.appendChild(el('div', {}, [el('b', { text: 'Retrabajo terminado en: ' }), h.etapaRetrabajo || '—']));
+    if (h.lider) caja.appendChild(el('div', {}, [el('b', { text: 'Lo registró: ' }), h.lider + (h.terminado ? ' · ' + h.terminado.replace('T', ' ').slice(0, 16) : '')]));
+    caja.appendChild(el('div', {}, [el('b', { text: 'HOLD original (' + (nomEtapa(h.etapaHold) || '—') + '): ' }), h.motivo || '(sin motivo registrado)']));
+    if (h.comentarioLiberacion) caja.appendChild(el('div', {}, [el('b', { text: 'Instrucción del supervisor' + (h.liberadoPor ? ' (' + h.liberadoPor + ')' : '') + ': ' }), h.comentarioLiberacion]));
+    c.appendChild(caja);
+    c.appendChild(el('div', { class: 'banner-error', id: 'errInsp', role: 'alert', hidden: 'hidden' }));
+
+    var wDis = el('div', { class: 'preg' });
+    wDis.appendChild(el('label', { for: 'iDisp', text: '1. Disposición' }));
+    var dis = el('select', { id: 'iDisp' });
+    dis.appendChild(el('option', { value: '', text: 'Selecciona...' }));
+    dis.appendChild(el('option', { value: 'APROBADA', text: 'Aprobada: la pieza continúa donde se quedó' }));
+    dis.appendChild(el('option', { value: 'RECHAZADA', text: 'Rechazada: vuelve a HOLD para disposición de Ingeniería' }));
+    wDis.appendChild(dis); c.appendChild(wDis);
+
+    var wJus = el('div', { class: 'preg' });
+    wJus.appendChild(el('label', { for: 'iJus', text: '2. Justificación' }));
+    var jus = el('textarea', { id: 'iJus', rows: '3' });
+    jus.addEventListener('input', function () { mayus(jus); });
+    wJus.appendChild(jus); c.appendChild(wJus);
+
+    var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnInspeccion', text: 'Registrar inspección' });
+    btn.addEventListener('click', function () {
+      limpiarError('errInsp');
+      if (!dis.value) { ponerError('errInsp', 'Elige la disposición: aprobada o rechazada.'); return; }
+      if (!jus.value.trim()) { ponerError('errInsp', 'Escribe la justificación.'); return; }
+      conBotonCargando(btn, 'Registrando...', function () { return api('apiInspeccionRetrabajo', [TOKEN, r.folio, dis.value, jus.value.trim()]); }).then(function (x) {
+        if (!x.ok) {
+          if (x.codigo === 'SESION') { irLogin(x.error); return; }
+          ponerError('errInsp', x.error || 'No se pudo registrar.'); $('errInsp').scrollIntoView({ block: 'center' }); return;
+        }
+        c.textContent = ''; $('btnOtra').hidden = false;
+        c.appendChild(banner(x.resultado === 'APROBADA' ? 'banner-ok' : 'banner-par', x.mensaje));
+        if (x.aviso) c.appendChild(banner('banner-error', x.aviso));
+        window.scrollTo(0, 0);
+      });
+    });
+    c.appendChild(btn);
+    mostrarPantalla('p-resultado');
+  }
+
   // ---------- Preguntas de la etapa ----------
+  function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : (e || ''); }
   var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)' };
+  var AVISO_AD = 'LLAMA AL SUPERVISOR: con AD la pieza queda en espera hasta que el supervisor acepte la desviación o la mande a HOLD.';
 
   function pintarEtapa(r, info, avisoOk) {
     cerrarCamara();
     var c = $('resCuerpo'); c.textContent = '';
     if (avisoOk) c.appendChild(banner('banner-ok', avisoOk));
     if (info.estado !== 'DISPONIBLE') {
-      var clase = (info.estado === 'COMPLETA' || info.estado === 'SIN_PREGUNTAS') ? 'banner-par' : 'banner-error';
+      var clase = info.estado === 'PEND_SUPERVISOR' ? 'banner-alerta' : (info.estado === 'COMPLETA' || info.estado === 'SIN_PREGUNTAS' || info.estado === 'PEND_CALIDAD') ? 'banner-par' : 'banner-error';
       c.appendChild(banner(clase, info.mensaje));
       return mostrarPantalla('p-resultado');
     }
@@ -3019,14 +3132,16 @@ var qrcode = function() {
     if (q.tipo === 'disposicion') {
       var sel = el('select', { id: id });
       sel.appendChild(el('option', { value: '', text: 'Selecciona...' }));
-      (q.opciones.length ? q.opciones : ['A', 'AD', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: ETIQ_DISP[o] || o })); });
+      (q.opciones.length ? q.opciones : ['A', 'AD', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: (q.etqOpc && q.etqOpc[o]) || ETIQ_DISP[o] || o })); });
       w.appendChild(sel);
+      var alertaAD = el('div', { class: 'banner-alerta', role: 'alert', hidden: 'hidden', text: AVISO_AD });
+      w.appendChild(alertaAD);
       var caja = el('div', { class: 'preg-just', hidden: 'hidden' });
       caja.appendChild(el('label', { for: id + '_j', text: 'Justificación (obligatoria si no es "A")' }));
       var ta = el('textarea', { id: id + '_j', rows: '2' });
       ta.addEventListener('input', function () { mayus(ta); });
       caja.appendChild(ta); w.appendChild(caja);
-      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A'; });
+      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A'; alertaAD.hidden = !(q.avisoAD && sel.value === 'AD'); });
       return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
@@ -3154,7 +3269,7 @@ var qrcode = function() {
       if (r.resultado === 'EN_CURSO' && r.etapa) { return pintarEtapa(f.r, r.etapa, r.mensaje); }
       var c = $('resCuerpo'); c.textContent = '';
       FORM = null; $('btnOtra').hidden = false;
-      var clase = r.resultado === 'COMPLETA' ? 'banner-ok' : (r.resultado === 'HOLD' ? 'banner-error' : 'banner-par');
+      var clase = r.resultado === 'COMPLETA' ? 'banner-ok' : r.resultado === 'PEND_SUPERVISOR' ? 'banner-alerta' : (r.resultado === 'HOLD' ? 'banner-error' : 'banner-par');
       c.appendChild(banner(clase, r.mensaje));
       if (r.aviso) c.appendChild(banner('banner-error', r.aviso));
       window.scrollTo(0, 0);
