@@ -3097,7 +3097,7 @@ var qrcode = function() {
   // ---------- Preguntas de la etapa ----------
   function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : (e || ''); }
   var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica', ESC: 'ESC - Escalado para aprobación' };
-  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un AD o un escalado, el supervisor escanea su QR abajo y decide si se acepta o la pieza va a HOLD.';
+  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un escalado, el supervisor escanea su QR abajo y decide si se aprueba o la pieza va a HOLD.';
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
   function hayADLider() {
     if (!FORM) return false;
@@ -3106,7 +3106,7 @@ var qrcode = function() {
   function actualizarPanelSup() { var p = $('supPanel'); if (p) p.hidden = !hayADLider(); }
   function dibujarPanelSup() {
     var p = el('div', { class: 'sup-panel', id: 'supPanel', hidden: 'hidden' });
-    p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste AD (aprobado con desviación) o ESC (escalado para aprobación): el supervisor debe escanear su QR y decidir.' }));
+    p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste ESC (escalado para aprobación): el supervisor debe escanear su QR y decidir.' }));
     var wq = dibujarPlaca({ clave: '__SUP_PLACA', etiqueta: 'QR del supervisor', tipo: 'placa' }, 'supPlaca', el('div', { class: 'preg' }, [el('label', { for: 'supPlaca', text: '1. QR del supervisor' })]), { soloEscaneo: true });
     var bq = wq.querySelector('#supPlaca_scan'); if (bq) bq.textContent = 'Escanear QR del supervisor';
     var mq = wq.querySelector('#supPlaca_man'); if (mq) mq.setAttribute('placeholder', 'o toca aquí y dispara la pistola');
@@ -3166,7 +3166,7 @@ var qrcode = function() {
     if (q.tipo === 'disposicion') {
       var sel = el('select', { id: id });
       sel.appendChild(el('option', { value: '', text: 'Selecciona...' }));
-      (q.opciones.length ? q.opciones : ['A', 'AD', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: (q.etqOpc && q.etqOpc[o]) || ETIQ_DISP[o] || o })); });
+      (q.opciones.length ? q.opciones : ['A', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: (q.etqOpc && q.etqOpc[o]) || ETIQ_DISP[o] || o })); });
       w.appendChild(sel);
       var alertaAD = el('div', { class: 'banner-alerta', role: 'alert', hidden: 'hidden', text: AVISO_AD });
       w.appendChild(alertaAD);
@@ -3454,7 +3454,7 @@ var qrcode = function() {
     if (!error && hayADLider() && !Object.keys(resp).some(function (k) { return resp[k] === 'RJ'; })) {
       var man2 = $('supPlaca_man'), pl = String(($('supPlaca') || {}).value || '').trim();
       if (man2 && man2.value.trim()) error = 'Hay un QR de supervisor escrito sin agregar: presiona Enter para agregarlo o bórralo.';
-      else if (!pl) error = 'Elegiste AD o Escalado para aprobación: llama al supervisor para que escanee su QR.';
+      else if (!pl) error = 'Elegiste Escalado para aprobación: llama al supervisor para que escanee su QR.';
       else if (pl.split(',').length !== 1) error = 'Escanea solo el QR de un supervisor.';
       else if (!$('supDec').value) error = 'Falta la decisión del supervisor: aceptar la desviación o mandar a HOLD.';
       resp.__SUP_PLACA = pl; resp.__SUP_ORIGEN = $('supPlaca').getAttribute('data-origen') || ''; resp.__SUP_DECISION = $('supDec').value; resp.__SUP_COMENTARIO = $('supCom').value.trim();
@@ -3543,7 +3543,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3d-ESC2-2026-12-07';
+  var VERSION_PANTALLA = 'E3d-SINAD-2026-12-07';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
