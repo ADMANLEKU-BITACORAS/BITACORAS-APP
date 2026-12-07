@@ -3096,7 +3096,7 @@ var qrcode = function() {
 
   // ---------- Preguntas de la etapa ----------
   function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : (e || ''); }
-  var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)' };
+  var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica' };
   var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un AD, el supervisor escanea su QR abajo y decide si se acepta o la pieza va a HOLD.';
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
   function hayADLider() {
@@ -3175,7 +3175,7 @@ var qrcode = function() {
       var ta = el('textarea', { id: id + '_j', rows: '2' });
       ta.addEventListener('input', function () { mayus(ta); });
       caja.appendChild(ta); w.appendChild(caja);
-      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A'; alertaAD.hidden = !(q.avisoAD && sel.value === 'AD'); actualizarPanelSup(); });
+      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A' || sel.value === 'NA'; alertaAD.hidden = !(q.avisoAD && sel.value === 'AD'); actualizarPanelSup(); });
       return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
@@ -3445,7 +3445,7 @@ var qrcode = function() {
       var v = String(n.value || '').trim();
       if (!v) return;
       resp[q.clave] = v;
-      if (q.tipo === 'disposicion' && v !== 'A') {
+      if (q.tipo === 'disposicion' && v !== 'A' && v !== 'NA') {
         var j = String($(id + '_j').value || '').trim();
         if (!j && !error) error = 'Falta la justificación de "' + q.etiqueta + '" (elegiste ' + v + ').';
         resp[q.clave + '_JUSTIFICACION'] = j;
