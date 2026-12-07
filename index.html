@@ -145,7 +145,7 @@
     .preg select,.preg textarea{width:100%;padding:12px;border:1.5px solid var(--borde);border-radius:10px;font-size:16px;background:#fff;color:var(--texto);font-family:inherit;}
     .preg-seccion{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--gris);margin:22px 0 0;padding-top:10px;border-top:1px solid var(--borde);}
     .preg-seccion:first-child{margin-top:4px;border-top:none;padding-top:0;}
-    .preg-nota{font-size:13px;color:#334155;margin:10px 0 0;}
+    .preg-nota{font-size:13.5px;font-weight:700;color:#1e293b;margin:10px 0 0;}
     .preg-check{display:flex;gap:10px;align-items:flex-start;font-weight:500 !important;font-size:14.5px !important;}
     .preg-check input{width:22px;height:22px;margin-top:1px;flex:none;}
     .preg-just{margin-top:8px;}
@@ -3178,7 +3178,7 @@ var qrcode = function() {
       sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A' || sel.value === 'NA'; alertaAD.hidden = !(q.avisoAD && (sel.value === 'AD' || sel.value === 'ESC')); actualizarPanelSup(); });
       return w;
     }
-    if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
+    if (q.tipo === 'placa') return dibujarPlaca(q, id, w, { soloEscaneo: !!(SESION && SESION.rol === 'LIDER'), placaTecnico: true }); // el líder no puede teclear placas
     if (q.tipo === 'material') return dibujarMaterial(q, id, w);
     if (q.tipo === 'select') {
       var s2 = el('select', { id: id });
@@ -3380,7 +3380,7 @@ var qrcode = function() {
       msg.textContent = '';
       boton.hidden = true;
       abrirCamara({ box: caja, video: video, canvas: canvas, estado: estado, alCerrar: function () { boton.hidden = false; } },
-        function (texto) { agregar(texto, 'CAMARA'); }, soloEscaneo ? 'Apunta la cámara al QR del supervisor...' : 'Apunta la cámara a la placa del técnico...');
+        function (texto) { agregar(texto, 'CAMARA'); }, (soloEscaneo && !opc.placaTecnico) ? 'Apunta la cámara al QR del supervisor...' : 'Apunta la cámara a la placa del técnico...');
     });
     var manual = el('input', { type: 'text', id: id + '_man', class: 'placa-manual', placeholder: 'o escribe / escanea con pistola: AL-07 JUAN', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' });
     function rechazarTecleo(texto) {
@@ -3394,7 +3394,8 @@ var qrcode = function() {
       return (suma / (teclas.length - 1)) <= PISTOLA_MS_PROM && max <= PISTOLA_MS_MAX;
     }
     if (soloEscaneo) {
-      var NO_TECLEAR = 'El QR del supervisor solo se acepta con la cámara o con la pistola; no se puede escribir ni pegar.';
+      var NO_TECLEAR = opc.placaTecnico ? 'La placa solo se acepta con la cámara o con la pistola; no se puede escribir ni pegar.' : 'El QR del supervisor solo se acepta con la cámara o con la pistola; no se puede escribir ni pegar.';
+      manual.setAttribute('placeholder', 'o toca aquí y dispara la pistola');
       manual.addEventListener('paste', function (e) { e.preventDefault(); rechazarTecleo(NO_TECLEAR); });
       manual.addEventListener('drop', function (e) { e.preventDefault(); rechazarTecleo(NO_TECLEAR); });
       manual.addEventListener('input', function (e) {
@@ -3445,6 +3446,7 @@ var qrcode = function() {
       var v = String(n.value || '').trim();
       if (!v) return;
       resp[q.clave] = v;
+      if (q.tipo === 'placa') resp[q.clave + '__ORIGEN'] = n.getAttribute('data-origen') || ''; // cámara / pistola / a mano
       if (q.tipo === 'disposicion' && v !== 'A' && v !== 'NA') {
         var j = String($(id + '_j').value || '').trim();
         if (!j && !error) error = 'Falta la justificación de "' + q.etiqueta + '" (elegiste ' + v + ').';
@@ -3543,7 +3545,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3d-SINAD-2026-12-07';
+  var VERSION_PANTALLA = 'E3d-LIDQR-2026-12-07';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
