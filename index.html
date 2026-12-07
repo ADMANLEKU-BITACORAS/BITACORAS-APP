@@ -3541,6 +3541,17 @@ var qrcode = function() {
   // ---------- Arranque ----------
   agregarOjos();
   $('avisoConfig').hidden = conectado();
+  // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
+  // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
+  var VERSION_PANTALLA = 'E3d-ESC2-2026-12-07';
+  if (conectado()) api('apiPing', []).then(function (r) {
+    if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
+    var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
+      [el('b', { text: 'Hay una versión distinta de la app. ' }), 'Pantalla: ' + VERSION_PANTALLA + ' · Servidor: ' + r.version + '. Toca Recargar; si el aviso sigue, falta subir el index.html o el Codigo.gs nuevo. ']);
+    var rb = el('button', { type: 'button', class: 'btn btn-primario', style: 'margin-top:8px;padding:8px 14px;width:auto;', text: 'Recargar' });
+    rb.addEventListener('click', function () { var u = location.href.split('#')[0].replace(/[?&]v=[^&]*/, ''); location.replace(u + (u.indexOf('?') === -1 ? '?' : '&') + 'v=' + Date.now()); });
+    b.appendChild(el('div', {}, [rb])); document.body.appendChild(b);
+  });
   var previo = leerToken();
   if (previo && conectado()) {
     guardarToken(previo);
