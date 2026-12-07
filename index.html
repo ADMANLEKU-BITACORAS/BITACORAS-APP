@@ -3101,7 +3101,7 @@ var qrcode = function() {
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
   function hayADLider() {
     if (!FORM) return false;
-    return FORM.preguntas.some(function (q, i) { var n = $('q_' + i); return q.avisoAD && n && (n.value === 'AD' || n.value === 'ESC'); });
+    return FORM.preguntas.some(function (q, i) { var n = $('q_' + i); return q.avisoAD && n && !oculta(n) && (n.value === 'AD' || n.value === 'ESC'); });
   }
   function actualizarPanelSup() { var p = $('supPanel'); if (p) p.hidden = !hayADLider(); }
   function dibujarPanelSup() {
@@ -3141,7 +3141,8 @@ var qrcode = function() {
     c.appendChild(prog);
     c.appendChild(el('div', { class: 'banner-error', id: 'errForm', role: 'alert', hidden: 'hidden' }));
     var form = el('div', { id: 'formEtapa' });
-    info.preguntas.forEach(function (q, i) { form.appendChild(dibujarPregunta(q, i)); });
+    info.preguntas.forEach(function (q, i) { var nodo = dibujarPregunta(q, i); if (q.grupo) nodo.setAttribute('data-grupo', q.grupo); form.appendChild(nodo); });
+    info.preguntas.forEach(function (q, i) { if (q.esAplica && $('q_' + i)) aplicarSeccion(q, $('q_' + i).value); });
     c.appendChild(form);
     if (info.preguntas.some(function (q) { return q.avisoAD; })) c.appendChild(dibujarPanelSup());
     var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnGuardarEtapa', text: 'Guardar respuestas' });
@@ -3150,6 +3151,16 @@ var qrcode = function() {
     mostrarPantalla('p-resultado');
   }
 
+  // TIPO aplica: «¿Aplica …?» SI / NO. Con NO se ocultan y ya no se piden las demás preguntas de esa sección.
+  function aplicarSeccion(q, valor) {
+    var f = $('formEtapa'); if (!f || !q.grupo) return;
+    Array.prototype.forEach.call(f.querySelectorAll('[data-grupo]'), function (n) {
+      if (n.getAttribute('data-grupo') !== q.grupo || n.getAttribute('data-clave') === q.clave) return;
+      n.style.display = valor === 'NO' ? 'none' : '';
+    });
+    if (typeof actualizarPanelSup === 'function') actualizarPanelSup();
+  }
+  function oculta(n) { var w = n && n.closest ? n.closest('[data-grupo]') : null; return !!(w && w.style.display === 'none'); }
   function dibujarPregunta(q, i) {
     if (q.tipo === 'seccion') return el('h2', { class: 'preg-seccion', text: q.texto });
     if (q.tipo === 'nota') return el('p', { class: 'preg-nota', text: q.texto });
@@ -3177,6 +3188,12 @@ var qrcode = function() {
       caja.appendChild(ta); w.appendChild(caja);
       sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A' || sel.value === 'NA'; alertaAD.hidden = !(q.avisoAD && (sel.value === 'AD' || sel.value === 'ESC')); actualizarPanelSup(); });
       return w;
+    }
+    if (q.tipo === 'aplica') {
+      var sa = el('select', { id: id });
+      [['', 'Selecciona...'], ['SI', 'SÍ aplica'], ['NO', 'NO aplica']].forEach(function (o) { sa.appendChild(el('option', { value: o[0], text: o[1] })); });
+      sa.addEventListener('change', function () { aplicarSeccion(q, sa.value); });
+      w.appendChild(sa); return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w, { soloEscaneo: !!(SESION && SESION.rol === 'LIDER'), placaTecnico: true }); // el líder no puede teclear placas
     if (q.tipo === 'material') return dibujarMaterial(q, id, w);
@@ -3433,7 +3450,7 @@ var qrcode = function() {
     FORM.preguntas.forEach(function (q, i) {
       if (!q.clave) return;
       var id = 'q_' + i, n = $(id);
-      if (!n) return;
+      if (!n || oculta(n)) return; // sección marcada «NO aplica»
       if (q.tipo === 'checkbox') { if (n.checked) resp[q.clave] = 'SI'; return; }
       if (q.tipo === 'placa') {
         var man = $(id + '_man');
@@ -3545,7 +3562,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3d-LIDQR-2026-12-07';
+  var VERSION_PANTALLA = 'E3d-APLICA-2026-12-07';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
