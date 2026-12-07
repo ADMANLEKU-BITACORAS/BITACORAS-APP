@@ -3096,17 +3096,17 @@ var qrcode = function() {
 
   // ---------- Preguntas de la etapa ----------
   function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : (e || ''); }
-  var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica' };
-  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un AD, el supervisor escanea su QR abajo y decide si se acepta o la pieza va a HOLD.';
+  var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica', ESC: 'ESC - Escalado para aprobación' };
+  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un AD o un escalado, el supervisor escanea su QR abajo y decide si se acepta o la pieza va a HOLD.';
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
   function hayADLider() {
     if (!FORM) return false;
-    return FORM.preguntas.some(function (q, i) { var n = $('q_' + i); return q.avisoAD && n && n.value === 'AD'; });
+    return FORM.preguntas.some(function (q, i) { var n = $('q_' + i); return q.avisoAD && n && (n.value === 'AD' || n.value === 'ESC'); });
   }
   function actualizarPanelSup() { var p = $('supPanel'); if (p) p.hidden = !hayADLider(); }
   function dibujarPanelSup() {
     var p = el('div', { class: 'sup-panel', id: 'supPanel', hidden: 'hidden' });
-    p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste AD (aprobado con desviación): el supervisor debe escanear su QR y decidir.' }));
+    p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste AD (aprobado con desviación) o ESC (escalado para aprobación): el supervisor debe escanear su QR y decidir.' }));
     var wq = dibujarPlaca({ clave: '__SUP_PLACA', etiqueta: 'QR del supervisor', tipo: 'placa' }, 'supPlaca', el('div', { class: 'preg' }, [el('label', { for: 'supPlaca', text: '1. QR del supervisor' })]), { soloEscaneo: true });
     var bq = wq.querySelector('#supPlaca_scan'); if (bq) bq.textContent = 'Escanear QR del supervisor';
     var mq = wq.querySelector('#supPlaca_man'); if (mq) mq.setAttribute('placeholder', 'o toca aquí y dispara la pistola');
@@ -3115,7 +3115,7 @@ var qrcode = function() {
     wd.appendChild(el('label', { for: 'supDec', text: '2. Decisión del supervisor' }));
     var dec = el('select', { id: 'supDec' });
     dec.appendChild(el('option', { value: '', text: 'Selecciona...' }));
-    dec.appendChild(el('option', { value: 'ACEPTAR', text: 'Aceptar la desviación (continúa)' }));
+    dec.appendChild(el('option', { value: 'ACEPTAR', text: 'Aprobar / aceptar (la pieza continúa)' }));
     dec.appendChild(el('option', { value: 'HOLD', text: 'Mandar a HOLD (NCR)' }));
     wd.appendChild(dec); p.appendChild(wd);
     var wc = el('div', { class: 'preg' });
@@ -3175,7 +3175,7 @@ var qrcode = function() {
       var ta = el('textarea', { id: id + '_j', rows: '2' });
       ta.addEventListener('input', function () { mayus(ta); });
       caja.appendChild(ta); w.appendChild(caja);
-      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A' || sel.value === 'NA'; alertaAD.hidden = !(q.avisoAD && sel.value === 'AD'); actualizarPanelSup(); });
+      sel.addEventListener('change', function () { caja.hidden = !sel.value || sel.value === 'A' || sel.value === 'NA'; alertaAD.hidden = !(q.avisoAD && (sel.value === 'AD' || sel.value === 'ESC')); actualizarPanelSup(); });
       return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
@@ -3454,7 +3454,7 @@ var qrcode = function() {
     if (!error && hayADLider() && !Object.keys(resp).some(function (k) { return resp[k] === 'RJ'; })) {
       var man2 = $('supPlaca_man'), pl = String(($('supPlaca') || {}).value || '').trim();
       if (man2 && man2.value.trim()) error = 'Hay un QR de supervisor escrito sin agregar: presiona Enter para agregarlo o bórralo.';
-      else if (!pl) error = 'Elegiste AD: llama al supervisor para que escanee su QR.';
+      else if (!pl) error = 'Elegiste AD o Escalado para aprobación: llama al supervisor para que escanee su QR.';
       else if (pl.split(',').length !== 1) error = 'Escanea solo el QR de un supervisor.';
       else if (!$('supDec').value) error = 'Falta la decisión del supervisor: aceptar la desviación o mandar a HOLD.';
       resp.__SUP_PLACA = pl; resp.__SUP_ORIGEN = $('supPlaca').getAttribute('data-origen') || ''; resp.__SUP_DECISION = $('supDec').value; resp.__SUP_COMENTARIO = $('supCom').value.trim();
