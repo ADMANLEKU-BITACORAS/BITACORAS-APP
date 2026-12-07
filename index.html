@@ -163,6 +163,10 @@
     .placa-msg{font-size:13px;margin-top:6px;min-height:18px;}
     .placa-bien{color:#166534;}
     .placa-mal{color:#b91c1c;}
+    .mat-leido{margin-top:8px;padding:8px 10px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13.5px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;}
+    .mat-leido[hidden]{display:none;}
+    .mat-leido b{color:#14532d;}
+    .mat-raw{display:block;color:#475569;font-size:12px;word-break:break-all;margin-top:2px;}
 
     /* Ver / ocultar contraseña (ícono de ojo) — se agrega solo a todo input de contraseña */
     .pw-wrap{position:relative;display:block;width:100%;}
@@ -3175,6 +3179,7 @@ var qrcode = function() {
       return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w);
+    if (q.tipo === 'material') return dibujarMaterial(q, id, w);
     if (q.tipo === 'select') {
       var s2 = el('select', { id: id });
       s2.appendChild(el('option', { value: '', text: 'Selecciona...' }));
@@ -3210,6 +3215,128 @@ var qrcode = function() {
     if (!m) return null;
     var nombre = m[2].replace(/[^A-ZÁÉÍÓÚÜÑ' \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
     return { codigo: 'AL-' + m[1], nombre: nombre };
+  }
+/**
+   * QR de material (cleaner, sealer, release, resina...): saca LOTE, VIGENCIA (yyyy-mm-dd) y PRODUCTO del texto del QR.
+   * Acepta etiquetas comunes (LOTE/LOT/BATCH, VIGENCIA/VENCE/CADUCIDAD/EXP..., PRODUCTO/MATERIAL/PN), JSON, y GS1 con
+   * paréntesis ((10)=lote, (17)=vigencia AAMMDD). Fechas: 2027-03-15, 15/03/2027, 15-03-27, 15 MAR 2027, 20270315, 03/2027.
+   * Si el QR trae una sola fecha sin etiqueta, esa es la vigencia. Lo que no reconoce queda en blanco (el texto completo se guarda igual).
+   */
+  function parseMaterialQR(texto) {
+    var raw = String(texto == null ? '' : texto).replace(/[\r\n\t]+/g, ' | ').replace(/\s+/g, ' ').replace(/^[\s|]+|[\s|]+$/g, '');
+    var out = { raw: raw, lote: '', vigencia: '', producto: '' };
+    if (!raw) return out;
+    var U = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+    var MESES = { ENE: 1, JAN: 1, FEB: 2, MAR: 3, ABR: 4, APR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, AUG: 8, SEP: 9, SET: 9, OCT: 10, NOV: 11, DIC: 12, DEC: 12 };
+    var dos = function (n) { return (n < 10 ? '0' : '') + n; };
+    var armar = function (y, m, d) {
+      y = +y; m = +m; d = +d;
+      if (y < 100) y += 2000;
+      if (y < 2000 || y > 2100 || m < 1 || m > 12) return '';
+      var ult = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      if (!d) d = ult; // solo mes/año: vence el último día del mes
+      if (d < 1 || d > ult) return '';
+      return y + '-' + dos(m) + '-' + dos(d);
+    };
+    var fecha = function (s) {
+      var m;
+      if ((m = /(?:^|[^\d])(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?!\d)/.exec(s))) return armar(m[1], m[2], m[3]);
+      if ((m = /(?:^|[^\d])(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})(?!\d)/.exec(s))) return armar(m[3], m[2], m[1]);
+      if ((m = /(?:^|[^\d])(\d{1,2})[-\/. ]?([A-Z]{3})[A-Z]*\.?[-\/., ]*(\d{4}|\d{2})(?!\d)/.exec(s)) && MESES[m[2]]) return armar(m[3], MESES[m[2]], m[1]);
+      if ((m = /(?:^|[^\d])([A-Z]{3})[A-Z]*\.?[-\/., ]*(\d{4})(?!\d)/.exec(s)) && MESES[m[1]]) return armar(m[2], MESES[m[1]], 0);
+      if ((m = /(?:^|[^\d])(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2})(?!\d)/.exec(s))) return armar(m[3], m[2], m[1]);
+      if ((m = /(?:^|[^\d])(20\d{2})(\d{2})(\d{2})(?!\d)/.exec(s))) return armar(m[1], m[2], m[3]);
+      if ((m = /(?:^|[^\d])(\d{1,2})[-\/](\d{4})(?!\d)/.exec(s))) return armar(m[2], m[1], 0);
+      return '';
+    };
+    var limpia = function (v) { return String(v == null ? '' : v).replace(/^[\s:=#\-.]+|[\s|;,]+$/g, '').trim().slice(0, 60); };
+    // JSON: {"lote":"A1","vigencia":"2027-03-15","producto":"CLEANER"}
+    if (/^\{[\s\S]*\}$/.test(raw)) {
+      try {
+        var o = JSON.parse(raw);
+        Object.keys(o).forEach(function (k) {
+          var kk = String(k).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+          var v = String(o[k] == null ? '' : o[k]);
+          if (!out.lote && /^(LOTE|LOT|BATCH|LOTNO|LOT_NO|NOLOTE)$/.test(kk)) out.lote = limpia(v);
+          else if (!out.vigencia && /^(VIGENCIA|VENCE|VENCIMIENTO|CADUCIDAD|CAD|EXP|EXPIRA|EXPIRACION|EXPIRATION|EXPIRY|EXPDATE|EXP_DATE)$/.test(kk)) out.vigencia = fecha(v.toUpperCase());
+          else if (!out.producto && /^(PRODUCTO|MATERIAL|PN|PART|PARTNO|NP|PRODUCT|DESCRIPCION)$/.test(kk)) out.producto = limpia(v.toUpperCase());
+        });
+        return out;
+      } catch (e) { /* no es JSON: se lee como texto */ }
+    }
+    var m;
+    // GS1 con paréntesis: (01)GTIN (17)AAMMDD (10)LOTE
+    if ((m = /\(17\)\s*(\d{2})(\d{2})(\d{2})/.exec(U))) out.vigencia = armar(m[1], m[2], m[3] === '00' ? 0 : m[3]);
+    if ((m = /\(10\)\s*([A-Z0-9\-\/.]+)/.exec(U))) out.lote = limpia(m[1]);
+    var tramo = function (i) { return U.slice(i).split(/[|;]/)[0].slice(0, 40); };
+    var reVig = /(?:^|[^A-Z])(VIGENCIA|VIG|VENCE|VENCIMIENTO|VTO|CADUCIDAD|CADUCA|CAD|EXPIRACION|EXPIRATION|EXPIRY|EXPIRA|EXP\.?\s*DATE|EXP|USE BY|BEST BEFORE|FECHA DE (?:CADUCIDAD|VENCIMIENTO|EXPIRACION))(?![A-Z])/;
+    if (!out.vigencia && (m = reVig.exec(U))) out.vigencia = fecha(tramo(m.index + m[0].length));
+    var reLote = /(?:^|[^A-Z])(?:NUMERO DE LOTE|NO\.? DE LOTE|LOTE|LOT|BATCH)(?![A-Z])\s*(?:NO\.?|NUM\.?|#)?\s*[:=#\-]?\s*([A-Z0-9][A-Z0-9\-\/.]*)/;
+    if (!out.lote && (m = reLote.exec(U))) out.lote = limpia(m[1]);
+    var reProd = /(?:^|[^A-Z])(?:PRODUCTO|MATERIAL|PRODUCT|DESCRIPCION|P\/N|PART NO\.?|PN|NP)(?![A-Z])\s*[:=#\-]?\s*([^|;]+)/;
+    if ((m = reProd.exec(U))) out.producto = limpia(m[1]);
+    if (!out.vigencia) { // una sola fecha en todo el QR = vigencia
+      var partes = U.split(/[|;,]/), fechas = [];
+      partes.forEach(function (p) { var f = fecha(p); if (f && fechas.indexOf(f) === -1) fechas.push(f); });
+      if (fechas.length === 1) out.vigencia = fechas[0];
+    }
+    return out;
+  }
+  function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function sinAcentosMay(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
+  // Pregunta TIPO=material: QR del material (cleaner, sealer, release...) con cámara o pistola; muestra lote y vigencia y no acepta vencidos.
+  function dibujarMaterial(q, id, w) {
+    var oculto = el('input', { type: 'hidden', id: id });
+    var leido = el('div', { class: 'mat-leido', id: id + '_leido', hidden: 'hidden' });
+    var msg = el('div', { class: 'placa-msg', id: id + '_msg', role: 'status' });
+    function mal(t) { msg.className = 'placa-msg placa-mal'; msg.textContent = t; }
+    function limpiar() { oculto.value = ''; leido.hidden = true; leido.textContent = ''; }
+    function poner(texto) {
+      var m = parseMaterialQR(texto);
+      if (!m.raw || m.raw.length < 3) { mal('No se leyó nada en el QR. Intenta de nuevo.'); return false; }
+      var esperado = (q.opciones || []).map(sinAcentosMay).filter(Boolean);
+      if (esperado.length && m.producto && !esperado.some(function (o) { return sinAcentosMay(m.producto).indexOf(o) !== -1; })) {
+        limpiar(); mal('Ese QR es de ' + m.producto + ' y aquí va ' + esperado.join(' o ') + '.'); return false;
+      }
+      if (m.vigencia && m.vigencia < hoyLocal()) { limpiar(); mal('MATERIAL VENCIDO (vigencia ' + m.vigencia + (m.lote ? ', lote ' + m.lote : '') + '). No se puede usar.'); return false; }
+      oculto.value = m.raw;
+      leido.textContent = '';
+      var txt = el('div', {}, [el('b', { text: 'Lote: ' }), m.lote || 'no viene en el QR', ' · ', el('b', { text: 'Vigencia: ' }), m.vigencia || 'no viene en el QR', el('span', { class: 'mat-raw', text: m.raw })]);
+      var x = el('button', { type: 'button', class: 'placa-x', 'aria-label': 'Quitar', text: '×' });
+      x.addEventListener('click', function () { limpiar(); msg.textContent = ''; });
+      leido.appendChild(txt); leido.appendChild(x); leido.hidden = false;
+      msg.className = 'placa-msg placa-bien'; msg.textContent = (m.vigencia ? 'Material vigente.' : 'Leído. Revisa que la vigencia sea correcta: no se encontró en el QR.');
+      return true;
+    }
+    var caja = el('div', { class: 'oculto placa-cam', id: id + '_cam' });
+    var video = el('video', { autoplay: 'autoplay', playsinline: 'playsinline', muted: 'muted', class: 'placa-video' });
+    video.muted = true;
+    var canvas = el('canvas', { style: 'display:none;' });
+    var estado = el('p', { class: 'huella-estado', text: 'Cargando cámara...' });
+    var cancelar = el('button', { type: 'button', class: 'btn-link', text: 'Cancelar cámara' });
+    caja.appendChild(video); caja.appendChild(canvas); caja.appendChild(estado); caja.appendChild(cancelar);
+    cancelar.addEventListener('click', cerrarCamara);
+    var boton = el('button', { type: 'button', class: 'btn btn-oscuro', id: id + '_scan', text: 'Escanear QR del material' });
+    boton.addEventListener('click', function () {
+      msg.textContent = ''; boton.hidden = true;
+      abrirCamara({ box: caja, video: video, canvas: canvas, estado: estado, alCerrar: function () { boton.hidden = false; } },
+        function (texto) { poner(texto); }, 'Apunta la cámara al QR del material...');
+    });
+    // Pistola: si el QR trae varias líneas, la pistola manda Enter entre líneas; se espera un momento antes de leer.
+    var manual = el('input', { type: 'text', id: id + '_man', class: 'placa-manual', placeholder: 'o toca aquí y dispara la pistola', autocomplete: 'off', spellcheck: 'false' });
+    var tEnter = null;
+    function procesar() { tEnter = null; var t = manual.value.replace(/[\s|]+$/, ''); manual.value = ''; if (!t.trim()) return; poner(t); } // siempre se limpia: el siguiente escaneo empieza en blanco
+    manual.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (!manual.value.trim()) return;
+      if (!/\|\s*$/.test(manual.value)) manual.value += ' | ';
+      clearTimeout(tEnter); tEnter = setTimeout(procesar, 300);
+    });
+    manual.addEventListener('input', function () { if (tEnter) { clearTimeout(tEnter); tEnter = setTimeout(procesar, 300); } });
+    manual.addEventListener('change', function () { if (!tEnter && manual.value.trim()) procesar(); });
+    w.appendChild(oculto); w.appendChild(boton); w.appendChild(caja); w.appendChild(manual); w.appendChild(leido); w.appendChild(msg);
+    return w;
   }
   // Lectura de pistola (HID): la pistola "teclea" cada carácter muy rápido (unos ms). Una persona tarda >100 ms por tecla.
   var PISTOLA_MS_PROM = 45, PISTOLA_MS_MAX = 120;
@@ -3310,6 +3437,10 @@ var qrcode = function() {
       if (q.tipo === 'placa') {
         var man = $(id + '_man');
         if (man && man.value.trim() && !error) error = 'Tienes una placa escrita en "' + q.etiqueta + '" sin agregar: presiona Enter para agregarla o bórrala.';
+      }
+      if (q.tipo === 'material') {
+        var manM = $(id + '_man');
+        if (manM && manM.value.trim() && !error) error = 'Hay un QR escrito en "' + q.etiqueta + '" sin leer: presiona Enter o bórralo.';
       }
       var v = String(n.value || '').trim();
       if (!v) return;
