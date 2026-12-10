@@ -3137,6 +3137,10 @@ var qrcode = function() {
     }
     FORM = { folio: r.folio, etapa: r.accion.etapa, preguntas: info.preguntas, r: r };
     $('btnOtra').hidden = true;
+    if (info.parte && info.parte.total > 1) { // etapa por partes (E3g): se registra solo la parte que toca
+      c.appendChild(banner('banner-par', 'Parte ' + info.parte.n + ' de ' + info.parte.total + ' de ' + nomEtapa(FORM.etapa) + ': ' + info.parte.titulo + '.' +
+        (info.parte.siguiente ? ' La parte ' + (info.parte.n + 1) + ' (' + info.parte.siguiente + ') se registra después, cuando le toque en la bitácora.' : '')));
+    }
     var prog = el('p', { class: 'campo-ayuda', text: 'Faltan ' + info.pendientes + ' de ' + info.total + ' pregunta(s)' + (info.intento > 1 ? ' · intento ' + info.intento : '') + '. Puedes responder solo lo que ya revisaste y volver a escanear la pieza después.' });
     c.appendChild(prog);
     c.appendChild(el('div', { class: 'banner-error', id: 'errForm', role: 'alert', hidden: 'hidden' }));
@@ -3584,7 +3588,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3f-APLICA-2026-12-10';
+  var VERSION_PANTALLA = 'E3g-PARTES-2026-12-10';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
