@@ -3109,9 +3109,9 @@ var qrcode = function() {
   function dibujarPanelSup() {
     var p = el('div', { class: 'sup-panel', id: 'supPanel', hidden: 'hidden' });
     p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste ESC (escalado para aprobación): el supervisor debe escanear su QR y decidir.' }));
-    var wq = dibujarPlaca({ clave: '__SUP_PLACA', etiqueta: 'QR del supervisor', tipo: 'placa' }, 'supPlaca', el('div', { class: 'preg' }, [el('label', { for: 'supPlaca', text: '1. QR del supervisor' })]), { soloEscaneo: true });
+    var wq = dibujarPlaca({ clave: '__SUP_PLACA', etiqueta: 'QR del supervisor', tipo: 'placa' }, 'supPlaca', el('div', { class: 'preg' }, [el('label', { for: 'supPlaca', text: '1. QR del supervisor' })]), { soloEscaneo: !(SESION && SESION.rol === 'ADMINISTRADOR') }); // 10-dic: el administrador también puede escribir el ID (AL-05)
     var bq = wq.querySelector('#supPlaca_scan'); if (bq) bq.textContent = 'Escanear QR del supervisor';
-    var mq = wq.querySelector('#supPlaca_man'); if (mq) mq.setAttribute('placeholder', 'o toca aquí y dispara la pistola');
+    var mq = wq.querySelector('#supPlaca_man'); if (mq) mq.setAttribute('placeholder', (SESION && SESION.rol === 'ADMINISTRADOR') ? 'o escribe el ID del supervisor (AL-05) y Enter, o dispara la pistola' : 'o toca aquí y dispara la pistola');
     p.appendChild(wq);
     var wd = el('div', { class: 'preg' });
     wd.appendChild(el('label', { for: 'supDec', text: '2. Decisión del supervisor' }));
@@ -3610,7 +3610,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3g-PARTES-2026-12-10';
+  var VERSION_PANTALLA = 'E3h-ADMIN-SUP-2026-12-10';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
