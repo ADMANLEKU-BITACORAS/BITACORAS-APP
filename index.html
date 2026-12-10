@@ -3275,10 +3275,10 @@ var qrcode = function() {
   // ---------- Pregunta de placa: el líder escanea la placa colgada del técnico (QR "AL-07 JUAN") ----------
   function parsearPlaca(texto) {
     var t = String(texto || '').trim().toUpperCase();
-    var m = /^AL[\s\-_]*(\d{1,4})(?!\d)[\s\-_:.]*(.*)$/.exec(t);
+    var m = /^AL[\s\-_]*(\d{1,4})(?!\d)([A-Z](?![A-Z0-9]))?[\s\-_:.]*(.*)$/.exec(t); // 10-dic: código con una letra al final (AL-33E)
     if (!m) return null;
-    var nombre = m[2].replace(/[^A-ZÁÉÍÓÚÜÑ' \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
-    return { codigo: 'AL-' + m[1], nombre: nombre };
+    var nombre = m[3].replace(/[^A-ZÁÉÍÓÚÜÑ' \-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+    return { codigo: 'AL-' + m[1] + (m[2] || ''), nombre: nombre };
   }
 /**
    * QR de material (cleaner, sealer, release, resina...): saca LOTE, VIGENCIA (yyyy-mm-dd) y PRODUCTO del texto del QR.
@@ -3610,7 +3610,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3h-ADMIN-SUP-2026-12-10';
+  var VERSION_PANTALLA = 'E3i-CODIGO-LETRA-2026-12-10';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
