@@ -3142,7 +3142,7 @@ var qrcode = function() {
     c.appendChild(el('div', { class: 'banner-error', id: 'errForm', role: 'alert', hidden: 'hidden' }));
     var form = el('div', { id: 'formEtapa' });
     info.preguntas.forEach(function (q, i) { var nodo = dibujarPregunta(q, i); if (q.grupo) nodo.setAttribute('data-grupo', q.grupo); form.appendChild(nodo); });
-    info.preguntas.forEach(function (q, i) { if (q.esAplica && $('q_' + i)) aplicarSeccion(q, $('q_' + i).value); });
+    refrescarAplica(); // «¿Aplica?» ya contestadas o vacías: oculta lo que corresponda desde el inicio
     c.appendChild(form);
     if (info.preguntas.some(function (q) { return q.avisoAD; })) c.appendChild(dibujarPanelSup());
     var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnGuardarEtapa', text: 'Guardar respuestas' });
@@ -3151,16 +3151,38 @@ var qrcode = function() {
     mostrarPantalla('p-resultado');
   }
 
-  // TIPO aplica: «¿Aplica …?» SI / NO. Con NO se ocultan y ya no se piden las demás preguntas de esa sección.
-  function aplicarSeccion(q, valor) {
-    var f = $('formEtapa'); if (!f || !q.grupo) return;
-    Array.prototype.forEach.call(f.querySelectorAll('[data-grupo]'), function (n) {
-      if (n.getAttribute('data-grupo') !== q.grupo || n.getAttribute('data-clave') === q.clave) return;
-      n.style.display = valor === 'NO' ? 'none' : '';
+  // TIPO aplica: «¿Aplica …?» SI / NO (10-dic, E3f).
+  //  - Con `controla` (CLAVEs marcadas en el Editor): con NO se ocultan y ya no se piden SOLO esas preguntas
+  //    (en cascada: si una «¿Aplica?» queda oculta, las suyas también).
+  //  - Sin `controla` (forma original): con NO se oculta el resto de la sección (mismo `grupo`).
+  // Misma regla que evaluarEtapa_ en el servidor.
+  function refrescarAplica() {
+    var f = $('formEtapa'); if (!f || !FORM) return;
+    var fuera = {}, gruposNo = {}, cambio = true, vueltas = 0;
+    while (cambio && vueltas++ < 20) {
+      cambio = false;
+      FORM.preguntas.forEach(function (q, i) {
+        if (!q.esAplica) return;
+        var sel = $('q_' + i);
+        var no = (sel && sel.value === 'NO') || !!fuera[q.clave] || (q.grupo && gruposNo[q.grupo] && gruposNo[q.grupo] !== q.clave);
+        if (!no) return;
+        if (q.controla && q.controla.length) q.controla.forEach(function (k) { if (!fuera[k]) { fuera[k] = true; cambio = true; } });
+        else if (q.grupo && !gruposNo[q.grupo] && sel && sel.value === 'NO') { gruposNo[q.grupo] = q.clave; cambio = true; }
+      });
+    }
+    Array.prototype.forEach.call(f.children, function (n) {
+      var k = n.getAttribute('data-clave'), g = n.getAttribute('data-grupo');
+      var oc = (k && fuera[k]) || (g && gruposNo[g] && gruposNo[g] !== k);
+      n.style.display = oc ? 'none' : '';
     });
     if (typeof actualizarPanelSup === 'function') actualizarPanelSup();
   }
-  function oculta(n) { var w = n && n.closest ? n.closest('[data-grupo]') : null; return !!(w && w.style.display === 'none'); }
+  // ¿El campo está en un renglón oculto por un «¿Aplica?» = NO? (se busca su renglón dentro del formulario)
+  function oculta(n) {
+    var w = n;
+    while (w && w.parentNode && w.parentNode.id !== 'formEtapa') w = w.parentNode;
+    return !!(w && w.parentNode && w.style && w.style.display === 'none');
+  }
   function dibujarPregunta(q, i) {
     if (q.tipo === 'seccion') return el('h2', { class: 'preg-seccion', text: q.texto });
     if (q.tipo === 'nota') return el('p', { class: 'preg-nota', text: q.texto });
@@ -3192,7 +3214,7 @@ var qrcode = function() {
     if (q.tipo === 'aplica') {
       var sa = el('select', { id: id });
       [['', 'Selecciona...'], ['SI', 'SÍ aplica'], ['NO', 'NO aplica']].forEach(function (o) { sa.appendChild(el('option', { value: o[0], text: o[1] })); });
-      sa.addEventListener('change', function () { aplicarSeccion(q, sa.value); });
+      sa.addEventListener('change', refrescarAplica);
       w.appendChild(sa); return w;
     }
     if (q.tipo === 'placa') return dibujarPlaca(q, id, w, { soloEscaneo: !!(SESION && SESION.rol === 'LIDER'), placaTecnico: true }); // el líder no puede teclear placas
@@ -3562,7 +3584,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3e-RODS2-2026-12-08';
+  var VERSION_PANTALLA = 'E3f-APLICA-2026-12-10';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
