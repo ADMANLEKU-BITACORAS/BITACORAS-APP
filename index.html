@@ -2875,7 +2875,7 @@ var qrcode = function() {
       c.appendChild(caja);
       return mostrarPantalla('p-resultado');
     }
-    if (r.etapa) { $('resTitulo').textContent = r.accion.id === 'insp_supervisor' ? 'Inspección de Supervisor' : 'Etapa ' + (r.accion.nombreEtapa || r.accion.etapa); return pintarEtapa(r, r.etapa, ''); }
+    if (r.etapa) { $('resTitulo').textContent = r.accion.id === 'insp_supervisor' ? 'Inspección de Supervisor' : r.accion.id === 'insp_calidad' ? 'Inspección de Calidad' : 'Etapa ' + (r.accion.nombreEtapa || r.accion.etapa); return pintarEtapa(r, r.etapa, ''); }
     if (r.hold) return pintarHold(r, r.hold);
     if (r.inspeccion) return pintarInspeccion(r, r.inspeccion);
     if (r.autorizacion) return pintarAutorizacion(r, r.autorizacion);
@@ -3097,7 +3097,7 @@ var qrcode = function() {
   }
 
   // ---------- Preguntas de la etapa ----------
-  function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : e === 'PREP_RODS' ? 'PREPARACIÓN DE RODS' : (e || ''); }
+  function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : e === 'INSP_CALIDAD' ? 'Inspección de Calidad' : e === 'PREP_RODS' ? 'PREPARACIÓN DE RODS' : (e || ''); }
   var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica', ESC: 'ESC - Escalado para aprobación' };
   var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un escalado, el supervisor escanea su QR abajo y decide si se aprueba o la pieza va a HOLD.';
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
@@ -3610,7 +3610,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3i-CODIGO-LETRA-2026-12-10';
+  var VERSION_PANTALLA = 'E3k-PEND-CALIDAD-2026-12-11';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
