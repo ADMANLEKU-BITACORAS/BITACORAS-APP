@@ -3104,13 +3104,29 @@ var qrcode = function() {
   // ---------- Preguntas de la etapa ----------
   function nomEtapa(e) { return e === 'INSP_SUPERVISOR' ? 'Inspección de supervisor' : e === 'INSP_CALIDAD' ? 'Inspección de Calidad' : e === 'PREP_RODS' ? 'PREPARACIÓN DE RODS' : (e || ''); }
   var ETIQ_DISP = { A: 'A - Aprobado', AD: 'AD - Aprobado con desviación', RW: 'RW - Retrabajo', RJ: 'RJ - Rechazo (HOLD)', NA: 'NA - No aplica', ESC: 'ESC - Escalado para aprobación' };
-  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un escalado, el supervisor escanea su QR abajo y decide si se aprueba o la pieza va a HOLD.';
+  var AVISO_AD = 'LLAMA AL SUPERVISOR: para guardar un escalado, el supervisor escanea su QR aquí abajo y decide si se aprueba o la pieza va a HOLD.';
   // Panel de autorización del supervisor (aparece si alguna pregunta del líder quedó en AD)
   function hayADLider() {
     if (!FORM) return false;
     return FORM.preguntas.some(function (q, i) { var n = $('q_' + i); return q.avisoAD && n && !oculta(n) && (n.value === 'AD' || n.value === 'ESC'); });
   }
-  function actualizarPanelSup() { var p = $('supPanel'); if (p) p.hidden = !hayADLider(); }
+  // 17-dic: el panel del supervisor se muestra justo debajo del aviso «LLAMA AL SUPERVISOR» de la PRIMERA pregunta en ESC/AD
+  // (se mueve el mismo panel, así no se pierde lo que ya se escaneó o escribió).
+  function actualizarPanelSup() {
+    var p = $('supPanel'); if (!p) return;
+    var ancla = null;
+    if (FORM) FORM.preguntas.some(function (q, i) {
+      var n = $('q_' + i);
+      if (q.avisoAD && n && !oculta(n) && (n.value === 'AD' || n.value === 'ESC')) { ancla = $('q_' + i + '_avisoAD'); return !!ancla; }
+      return false;
+    });
+    if (!ancla) { p.hidden = !hayADLider(); return; }
+    if (p.previousSibling !== ancla) {
+      ancla.parentNode.insertBefore(p, ancla.nextSibling);
+      if (typeof refrescarBloqueoMat === 'function') refrescarBloqueoMat(); // por si quedó en/salió de un renglón bloqueado por material vencido
+    }
+    p.hidden = false;
+  }
   function dibujarPanelSup() {
     var p = el('div', { class: 'sup-panel', id: 'supPanel', hidden: 'hidden' });
     p.appendChild(el('div', { class: 'banner-alerta', role: 'alert', text: 'LLAMA AL SUPERVISOR. Elegiste ESC (escalado para aprobación): el supervisor debe escanear su QR y decidir.' }));
@@ -3231,7 +3247,7 @@ var qrcode = function() {
       sel.appendChild(el('option', { value: '', text: 'Selecciona...' }));
       (q.opciones.length ? q.opciones : ['A', 'RW', 'RJ']).forEach(function (o) { sel.appendChild(el('option', { value: o, text: (q.etqOpc && q.etqOpc[o]) || ETIQ_DISP[o] || o })); });
       w.appendChild(sel);
-      var alertaAD = el('div', { class: 'banner-alerta', role: 'alert', hidden: 'hidden', text: AVISO_AD });
+      var alertaAD = el('div', { class: 'banner-alerta', id: id + '_avisoAD', role: 'alert', hidden: 'hidden', text: AVISO_AD });
       w.appendChild(alertaAD);
       var caja = el('div', { class: 'preg-just', hidden: 'hidden' });
       caja.appendChild(el('label', { for: id + '_j', text: 'Justificación (obligatoria si no es "A")' }));
