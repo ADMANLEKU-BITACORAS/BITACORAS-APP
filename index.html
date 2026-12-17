@@ -60,6 +60,12 @@
     .btn-peligro{background:var(--rojo);color:#fff;}
     .btn-peligro:active{background:var(--rojo-oscuro);}
     .btn-ambar{background:var(--ambar);color:#fff;}
+    /* E3l: aviso de retrabajos en el menú */
+    .aviso-ret{background:#fff7ed;border:2px solid var(--ambar);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px;}
+    .aviso-ret-2{display:block;margin-top:10px;}
+    .ret-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid #fcd34d;border-radius:9px;padding:9px 11px;margin-top:8px;font:inherit;font-size:13.5px;color:var(--texto);cursor:pointer;}
+    .ret-item small{display:block;color:var(--gris);margin-top:3px;font-size:12.5px;}
+    .ret-no{color:var(--rojo);font-weight:600;}
     .btn[disabled]{opacity:.55;pointer-events:none;}
     .btn-link{background:none;border:none;color:var(--azul);font-size:13px;cursor:pointer;
       padding:8px 0;text-decoration:underline;display:block;margin:6px auto 0;}
@@ -2734,8 +2740,128 @@ var qrcode = function() {
       lista.appendChild(b);
     });
     mostrarPantalla('p-menu'); iniciarInactividad();
+    cargarRetrabajos(); // E3l
   }
   window.volverAlMenu = function () { irAMenu(); };
+  // ---------- Retrabajos asignados desde RADAR NCR (E3l, 17-dic) ----------
+  // Aviso en el menú: el líder ve los retrabajos que el Supervisor le asignó a su equipo; el Supervisor, los que esperan su revisión.
+  function cargarRetrabajos() {
+    if (!SESION || ['LIDER', 'SUPERVISOR', 'ADMINISTRADOR'].indexOf(SESION.rol) === -1) return;
+    api('apiPendientesRetrabajo', [TOKEN]).then(function (r) {
+      if (!r || !r.ok || $('p-menu').hidden) return;
+      var lista = $('menuLista'), viejo = $('avisoRet'); if (viejo) viejo.parentNode.removeChild(viejo);
+      var eq = r.equipo || [], rv = r.revisar || [];
+      var cuenta = { retrabajo: eq.length, revisar_retrabajo: rv.length };
+      Object.keys(cuenta).forEach(function (id) {
+        var b = lista.querySelector('button[data-id="' + id + '"]'); if (!b) return;
+        var base = b.getAttribute('data-texto') || b.textContent; b.setAttribute('data-texto', base);
+        b.textContent = base + (cuenta[id] ? ' (' + cuenta[id] + ')' : '');
+      });
+      if (!eq.length && !rv.length) return;
+      var caja = el('div', { class: 'aviso-ret', id: 'avisoRet', role: 'status' });
+      if (eq.length) {
+        caja.appendChild(el('b', { text: eq.length === 1 ? '🔧 Tienes 1 retrabajo asignado' : '🔧 Tienes ' + eq.length + ' retrabajos asignados' }));
+        eq.forEach(function (it) { caja.appendChild(itemRetrabajo(it, 'retrabajo')); });
+      }
+      if (rv.length) {
+        caja.appendChild(el('b', { class: eq.length ? 'aviso-ret-2' : '', text: rv.length === 1 ? '🔎 1 retrabajo por revisar' : '🔎 ' + rv.length + ' retrabajos por revisar' }));
+        rv.forEach(function (it) { caja.appendChild(itemRetrabajo(it, 'revisar_retrabajo')); });
+      }
+      lista.insertBefore(caja, lista.firstChild);
+    });
+  }
+  function itemRetrabajo(it, accion) {
+    var hijos = [el('b', { text: it.folio }), ' · ' + (it.nombreEtapa || it.etapa) + ' · NCR ' + it.ncr];
+    if (it.estado === 'NO_APROBADO') hijos.push(el('span', { class: 'ret-no', text: ' · NO APROBADO' + (it.comentarioSup ? ': ' + it.comentarioSup : '') }));
+    if (accion === 'revisar_retrabajo' && it.operadores) hijos.push(el('small', { text: 'Lo hizo: ' + it.operadores }));
+    else if (it.instruccion) hijos.push(el('small', { text: 'Instrucción: ' + it.instruccion }));
+    var b = el('button', { type: 'button', class: 'ret-item' }, hijos);
+    b.addEventListener('click', function () {
+      var o = ((SESION.menu || {}).opciones || []).filter(function (x) { return x.id === accion; })[0]; if (!o) return;
+      CONTEXTO = o; $('escaneoTitulo').textContent = o.tituloEscaneo || o.texto;
+      irAEscanear(); $('inFolio').value = it.folio; window.escanearFolio();
+    });
+    return b;
+  }
+  function pintarRetrabajo(r, x) {
+    cerrarCamara();
+    var c = $('resCuerpo'); c.textContent = '';
+    var esSup = r.accion && r.accion.id === 'revisar_retrabajo';
+    $('resTitulo').textContent = esSup ? 'Revisar retrabajo' : 'Retrabajo';
+    var caja = el('div', { class: 'pieza-resumen' });
+    var fila = function (t, v) { if (v) caja.appendChild(el('div', {}, [el('b', { text: t + ': ' }), String(v)])); };
+    fila('NCR', x.ncr); fila('Equipo asignado', x.nombreEtapa); fila('Problema', x.problema); fila('Motivo del HOLD', x.motivoHold);
+    fila('Disposición de Ingeniería', x.disposicion ? x.disposicion + (x.comentarioIng ? ' — ' + x.comentarioIng : '') : '');
+    fila('Instrucción del supervisor' + (x.asignadaPor ? ' (' + x.asignadaPor + ')' : ''), x.instruccion);
+    if (x.estado !== 'DISPONIBLE') {
+      c.appendChild(banner(['EN_CALIDAD', 'POR_REVISAR', 'EN_EQUIPO', 'SIN_ASIGNAR'].indexOf(x.estado) !== -1 ? 'banner-par' : 'banner-error', x.mensaje));
+      if (x.ncr) c.appendChild(caja);
+      return mostrarPantalla('p-resultado');
+    }
+    $('btnOtra').hidden = true;
+    if (esSup) {
+      fila('Lo terminó', (x.terminadoPor || '—') + (x.terminado ? ' · ' + String(x.terminado).replace('T', ' ').slice(0, 16) : ''));
+      fila('Operador(es)', x.operadores); fila('Qué se hizo', x.comentarioEquipo);
+      if (x.intento > 1) fila('Intento', x.intento);
+    } else if (x.estadoRet === 'NO_APROBADO') {
+      c.appendChild(banner('banner-error', 'El supervisor' + (x.supervisor ? ' ' + x.supervisor : '') + ' NO aprobó el retrabajo' + (x.comentarioSup ? ': ' + x.comentarioSup : '') + '. Corrígelo y vuelve a terminarlo.'));
+    }
+    c.appendChild(caja);
+    c.appendChild(el('div', { class: 'banner-error', id: 'errRet', role: 'alert', hidden: 'hidden' }));
+    var fin = function (btn, fn, args) {
+      limpiarError('errRet');
+      conBotonCargando(btn, 'Guardando...', function () { return api(fn, args); }).then(function (y) {
+        if (!y.ok) {
+          if (y.codigo === 'SESION') { irLogin(y.error); return; }
+          ponerError('errRet', y.error || 'No se pudo guardar.'); $('errRet').scrollIntoView({ block: 'center' }); return;
+        }
+        cerrarCamara(); c.textContent = ''; $('btnOtra').hidden = false;
+        c.appendChild(banner(y.resultado === 'NO_APROBADO' ? 'banner-par' : 'banner-ok', y.mensaje));
+        if (y.aviso) c.appendChild(banner('banner-error', y.aviso));
+        window.scrollTo(0, 0);
+      });
+    };
+    if (!esSup) {
+      var wP = el('div', { class: 'preg' }, [el('label', { for: 'retPlaca', text: '1. Placa de quien hizo el retrabajo' })]);
+      dibujarPlaca({ clave: '__RET_PLACA', etiqueta: 'Operador', tipo: 'placa' }, 'retPlaca', wP, { soloEscaneo: SESION.rol === 'LIDER', placaTecnico: true });
+      c.appendChild(wP);
+      var wC = el('div', { class: 'preg' }, [el('label', { for: 'retCom', text: '2. ¿Qué se hizo? (opcional)' })]);
+      var com = el('textarea', { id: 'retCom', rows: '3' });
+      com.addEventListener('input', function () { mayus(com); });
+      wC.appendChild(com); c.appendChild(wC);
+      var btn = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnRetTerminar', text: 'Retrabajo terminado' });
+      btn.addEventListener('click', function () {
+        limpiarError('errRet');
+        var man = $('retPlaca_man');
+        if (man && man.value.trim()) { ponerError('errRet', 'Tienes una placa escrita sin agregar: presiona Enter para agregarla o bórrala.'); return; }
+        var pl = $('retPlaca').value;
+        if (!pl) { ponerError('errRet', 'Escanea la placa de quien hizo el retrabajo.'); return; }
+        fin(btn, 'apiTerminarRetrabajo', [TOKEN, r.folio, com.value.trim(), pl, $('retPlaca').getAttribute('data-origen') || '']);
+      });
+      c.appendChild(btn);
+    } else {
+      var wD = el('div', { class: 'preg' }, [el('label', { for: 'retDec', text: '1. ¿El retrabajo quedó bien?' })]);
+      var dec = el('select', { id: 'retDec' });
+      dec.appendChild(el('option', { value: '', text: 'Selecciona...' }));
+      dec.appendChild(el('option', { value: 'APROBAR', text: 'Aprobar (pasa a Calidad en RADAR NCR)' }));
+      dec.appendChild(el('option', { value: 'NO_APROBAR', text: 'No aprobar (regresa al mismo equipo)' }));
+      wD.appendChild(dec); c.appendChild(wD);
+      var wS = el('div', { class: 'preg' }, [el('label', { for: 'retSupCom', text: '2. Comentario (obligatorio si no lo apruebas)' })]);
+      var sc = el('textarea', { id: 'retSupCom', rows: '3' });
+      sc.addEventListener('input', function () { mayus(sc); });
+      wS.appendChild(sc); c.appendChild(wS);
+      var btn2 = el('button', { type: 'button', class: 'btn btn-primario', id: 'btnRetRevisar', text: 'Registrar revisión' });
+      btn2.addEventListener('click', function () {
+        limpiarError('errRet');
+        if (!dec.value) { ponerError('errRet', 'Elige si apruebas el retrabajo o no.'); return; }
+        if (dec.value === 'NO_APROBAR' && !sc.value.trim()) { ponerError('errRet', 'Escribe qué hay que corregir: el comentario regresa al equipo.'); return; }
+        fin(btn2, 'apiRevisarRetrabajo', [TOKEN, r.folio, dec.value, sc.value.trim()]);
+      });
+      c.appendChild(btn2);
+    }
+    mostrarPantalla('p-resultado');
+  }
+
 
   // ---------- Placas de personal (solo administrador) ----------
   var PLACAS = [];
@@ -2865,7 +2991,11 @@ var qrcode = function() {
   }
   function banner(clase, texto) { return el('div', { class: clase, role: 'status', text: texto }); }
 
-  function pintarResultado(r) {
+  function pintarResultado(r) { // E3l: si al escanear la pieza salió de HOLD (NCR cerrada en RADAR NCR), se avisa arriba
+    pintarResultadoBase(r);
+    if (r && r.avisoNcr) { var cu = $('resCuerpo'); cu.insertBefore(banner(/SCRAP/.test(r.avisoNcr) ? 'banner-error' : 'banner-ok', r.avisoNcr), cu.firstChild); }
+  }
+  function pintarResultadoBase(r) {
     cerrarCamara();
     FORM = null;
     $('resTitulo').textContent = (r.accion && r.accion.texto && r.accion.id.indexOf('etapa:') !== 0) ? r.accion.texto : (CONTEXTO ? CONTEXTO.tituloEscaneo : 'Pieza');
@@ -2881,6 +3011,7 @@ var qrcode = function() {
       return mostrarPantalla('p-resultado');
     }
     if (r.etapa) { $('resTitulo').textContent = r.accion.id === 'insp_supervisor' ? 'Inspección de Supervisor' : r.accion.id === 'insp_calidad' ? 'Inspección de Calidad' : 'Etapa ' + (r.accion.nombreEtapa || r.accion.etapa); return pintarEtapa(r, r.etapa, ''); }
+    if (r.retrabajo) return pintarRetrabajo(r, r.retrabajo);
     if (r.hold) return pintarHold(r, r.hold);
     if (r.inspeccion) return pintarInspeccion(r, r.inspeccion);
     if (r.autorizacion) return pintarAutorizacion(r, r.autorizacion);
@@ -2924,12 +3055,12 @@ var qrcode = function() {
     }
   }
 
-  // ---------- Liberar HOLD (supervisor / administrador) ----------
+  // ---------- Liberar HOLD (Calidad / administrador; E3l: solo HOLD sin NCR abierta) ----------
   function pintarHold(r, h) {
     cerrarCamara();
     var c = $('resCuerpo'); c.textContent = '';
     if (h.estado !== 'HOLD') {
-      c.appendChild(banner(h.estado === 'SIN_HOLD' ? 'banner-par' : 'banner-error', h.mensaje));
+      c.appendChild(banner(h.estado === 'SIN_HOLD' || h.estado === 'CON_NCR' ? 'banner-par' : 'banner-error', h.mensaje));
       return mostrarPantalla('p-resultado');
     }
     $('btnOtra').hidden = true;
@@ -3645,7 +3776,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3k-PEND-CALIDAD-2026-12-11';
+  var VERSION_PANTALLA = 'E3l-RETRABAJO-NCR-2026-12-17';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
