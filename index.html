@@ -45,6 +45,11 @@
       width:100%;padding:13px 12px;border:1.5px solid var(--borde);border-radius:10px;
       font-size:16px;background:#fff;color:var(--texto);font-family:inherit;}
     input:focus{outline:none;border-color:var(--azul);}
+    /* 17-dic: preguntas numéricas con signo (presión de vacío negativa) */
+    .num-signo{display:flex;gap:8px;align-items:stretch;}
+    .num-signo input{flex:1;min-width:0;}
+    .btn-signo{flex:none;width:58px;border:1.5px solid var(--borde);border-radius:10px;background:#f1f5f9;color:var(--texto);font-size:22px;font-weight:700;font-family:inherit;cursor:pointer;}
+    .btn-signo:active{background:#e2e8f0;}
     .campo-folio{font-size:22px;text-align:center;letter-spacing:.02em;font-weight:600;}
 
     .btn{display:block;width:100%;padding:15px 16px;border:none;border-radius:11px;
@@ -3265,6 +3270,20 @@ var qrcode = function() {
         });
         l2.appendChild(c2); l2.appendChild(el('span', { text: o })); w.appendChild(l2);
       });
+      return w;
+    }
+    if (q.tipo === 'number') { // 17-dic: acepta negativos (ej. presión de vacío). El teclado numérico de la tablet no trae «-»: botón ± para cambiar el signo.
+      var num = el('input', { type: 'text', id: id, inputmode: 'decimal', autocomplete: 'off', placeholder: 'Ej. -0.85' });
+      num.addEventListener('input', function () { // solo dígitos, un punto decimal y el «-» al inicio (la coma se toma como punto)
+        var s = num.value.replace(/,/g, '.').replace(/[\u2212\u2013]/g, '-').replace(/[^0-9.\-]/g, '');
+        var neg = s.charAt(0) === '-'; s = s.replace(/-/g, '');
+        var p = s.indexOf('.'); if (p !== -1) s = s.slice(0, p + 1) + s.slice(p + 1).replace(/\./g, '');
+        s = (neg ? '-' : '') + s;
+        if (s !== num.value) num.value = s;
+      });
+      var sig = el('button', { type: 'button', class: 'btn-signo', text: '±', title: 'Cambiar signo (positivo / negativo)', 'aria-label': 'Cambiar signo (positivo / negativo)' });
+      sig.addEventListener('click', function () { num.value = num.value.charAt(0) === '-' ? num.value.slice(1) : '-' + num.value; num.focus(); });
+      w.appendChild(el('div', { class: 'num-signo' }, [num, sig]));
       return w;
     }
     var inp = q.tipo === 'textarea' ? el('textarea', { id: id, rows: '3' }) : el('input', { type: q.tipo === 'number' ? 'number' : 'text', id: id, inputmode: q.tipo === 'number' ? 'decimal' : 'text' });
