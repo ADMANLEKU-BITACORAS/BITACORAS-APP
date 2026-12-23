@@ -174,6 +174,7 @@
     .placa-msg{font-size:13px;margin-top:6px;min-height:18px;}
     .placa-bien{color:#166534;}
     .placa-mal{color:#b91c1c;}
+    .mat-alerta{margin-top:8px;padding:10px 12px;border-radius:8px;background:#fee2e2;border:2px solid #dc2626;font-weight:800;font-size:14.5px;} /* E3n: material incorrecto / vencido */
     .mat-leido{margin-top:8px;padding:8px 10px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:13.5px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;}
     .mat-leido[hidden]{display:none;}
     .bloq-mat{opacity:.35;pointer-events:none;user-select:none;} /* preguntas detrás de un material VENCIDO (10-dic) */
@@ -3350,7 +3351,9 @@ var qrcode = function() {
         else if (!bloq && c.getAttribute('data-bloq-mat')) { c.disabled = false; c.removeAttribute('data-bloq-mat'); }
       });
       var av = n.querySelector('.mat-bloq-aviso');
-      if (j === corte && !av) n.appendChild(el('div', { class: 'mat-bloq-aviso', role: 'alert', text: 'Escanea un material VIGENTE para continuar con las siguientes preguntas.' }));
+      var txtAv = n.getAttribute('data-mat-aviso') || 'Escanea un material VIGENTE para continuar con las siguientes preguntas.'; // E3n: o «el material correcto»
+      if (j === corte && !av) n.appendChild(el('div', { class: 'mat-bloq-aviso', role: 'alert', text: txtAv }));
+      else if (j === corte && av.textContent !== txtAv) av.textContent = txtAv;
       if (j !== corte && av) av.parentNode.removeChild(av);
     });
   }
@@ -3512,6 +3515,44 @@ var qrcode = function() {
     }
     return out;
   }
+  /**
+   * 23-dic: ¿El QR escaneado es del material que pide la pregunta? Se lee TODO el texto del QR (no hace falta la etiqueta PRODUCTO).
+   * Lo esperado sale de OPCIONES (RESINA, ENDURECEDOR, CLEANER...) o, si está vacío, de la ETIQUETA («ESCANEAR RESINA»).
+   * Cada material se reconoce en español o inglés (RESINA = RESIN, ENDURECEDOR = HARDENER...). Cualquier palabra de OPCIONES cuenta
+   * tal cual, así que Ingeniería puede agregar el nombre comercial (p. ej. "RELEASE, 41-90"). Un QR de endurecedor que mencione la
+   * resina se toma como endurecedor. Devuelve { ok:true } o { ok:false, mensaje }; sin nada esperado no revisa.
+   */
+  var MATERIALES_QR = [
+    { clase: 'ENDURECEDOR', palabras: ['ENDURECEDOR', 'HARDENER', 'CATALIZADOR', 'CATALYST', 'CURING AGENT'] },
+    { clase: 'RESINA', palabras: ['RESINA', 'RESIN'] },
+    { clase: 'ADHESIVO', palabras: ['ADHESIVO', 'ADHESIVE'] },
+    { clase: 'CLEANER', palabras: ['CLEANER', 'LIMPIADOR'] },
+    { clase: 'SEALER', palabras: ['SEALER', 'SELLADOR', 'SELEAR'] },
+    { clase: 'RELEASE', palabras: ['RELEASE', 'DESMOLDANTE'] }
+  ];
+  function materialCoincide(texto, opciones, etiqueta) {
+    var norm = function (s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim(); };
+    var tiene = function (txt, p) { return new RegExp('(^|[^A-Z0-9])' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(txt); };
+    var claseDe = function (txt) { for (var i = 0; i < MATERIALES_QR.length; i++) { if (MATERIALES_QR[i].palabras.some(function (p) { return tiene(txt, p); })) return MATERIALES_QR[i]; } return null; };
+    var opc = (opciones || []).map(norm).filter(Boolean);
+    if (!opc.length) { var ce = claseDe(norm(etiqueta)); if (ce) opc = [ce.clase]; }
+    if (!opc.length) return { ok: true };
+    var U = norm(texto);
+    var claves = [], clasesEsp = [];
+    opc.forEach(function (o) {
+      claves.push(o);
+      var c = claseDe(o);
+      if (c) { if (clasesEsp.indexOf(c.clase) === -1) clasesEsp.push(c.clase); c.palabras.forEach(function (p) { if (claves.indexOf(p) === -1) claves.push(p); }); }
+    });
+    var esperadoTxt = opc.join(' o ');
+    var cq = claseDe(U); // la clase del QR (endurecedor primero: su etiqueta puede mencionar la resina)
+    if (cq && clasesEsp.length && clasesEsp.indexOf(cq.clase) === -1) {
+      var vista = cq.palabras.filter(function (p) { return tiene(U, p); })[0] || cq.clase;
+      return { ok: false, mensaje: 'MATERIAL INCORRECTO: escaneaste ' + vista + (vista !== cq.clase ? ' (' + cq.clase + ')' : '') + ' y aquí va ' + esperadoTxt + '. Escanea el material correcto.' };
+    }
+    if (claves.some(function (p) { return tiene(U, p); })) return { ok: true };
+    return { ok: false, mensaje: 'MATERIAL INCORRECTO O SIN NOMBRE: el QR no dice ' + esperadoTxt + '. Escanea el material correcto (si la etiqueta del material no trae su nombre, avisa a Ingeniería).' };
+  }
   function hoyLocal() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function sinAcentosMay(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase(); }
   // Pregunta TIPO=material: QR del material (cleaner, sealer, release...) con cámara o pistola; muestra lote y vigencia y no acepta vencidos.
@@ -3522,14 +3563,20 @@ var qrcode = function() {
     function mal(t) { msg.className = 'placa-msg placa-mal'; msg.textContent = t; }
     function limpiar() { oculto.value = ''; leido.hidden = true; leido.textContent = ''; }
     function poner(texto) {
+      msg.classList.remove('mat-alerta');
       var m = parseMaterialQR(texto);
       if (!m.raw || m.raw.length < 3) { mal('No se leyó nada en el QR. Intenta de nuevo.'); return false; }
-      var esperado = (q.opciones || []).map(sinAcentosMay).filter(Boolean);
-      if (esperado.length && m.producto && !esperado.some(function (o) { return sinAcentosMay(m.producto).indexOf(o) !== -1; })) {
-        limpiar(); mal('Ese QR es de ' + m.producto + ' y aquí va ' + esperado.join(' o ') + '.'); return false;
+      // 23-dic (E3n): material que no es el de la pregunta (HARDENER donde va RESINA...): se rechaza y las preguntas siguientes se detienen.
+      var coincide = materialCoincide(m.raw, q.opciones, q.etiqueta);
+      if (!coincide.ok) {
+        limpiar(); mal(coincide.mensaje); msg.classList.add('mat-alerta');
+        w.setAttribute('data-mat-vencido', '1'); w.setAttribute('data-mat-aviso', 'Escanea el material correcto en «' + (q.etiqueta || 'esta pregunta') + '» para continuar con las siguientes preguntas.');
+        refrescarBloqueoMat();
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (eV) { /* sin vibración */ }
+        return false;
       }
-      if (m.vigencia && m.vigencia < hoyLocal()) { limpiar(); mal('MATERIAL VENCIDO (vigencia ' + m.vigencia + (m.lote ? ', lote ' + m.lote : '') + '). No se puede usar.'); w.setAttribute('data-mat-vencido', '1'); refrescarBloqueoMat(); return false; }
-      if (w.getAttribute('data-mat-vencido')) { w.removeAttribute('data-mat-vencido'); refrescarBloqueoMat(); } // ya es vigente: se liberan las siguientes preguntas
+      if (m.vigencia && m.vigencia < hoyLocal()) { limpiar(); mal('MATERIAL VENCIDO (vigencia ' + m.vigencia + (m.lote ? ', lote ' + m.lote : '') + '). No se puede usar.'); msg.classList.add('mat-alerta'); w.setAttribute('data-mat-vencido', '1'); w.removeAttribute('data-mat-aviso'); refrescarBloqueoMat(); return false; }
+      if (w.getAttribute('data-mat-vencido')) { w.removeAttribute('data-mat-vencido'); w.removeAttribute('data-mat-aviso'); refrescarBloqueoMat(); } // ya es vigente y correcto: se liberan las siguientes preguntas
       oculto.value = m.raw;
       leido.textContent = '';
       var txt = el('div', {}, [el('b', { text: 'Lote: ' }), m.lote || 'no viene en el QR', ' · ', el('b', { text: 'Vigencia: ' }), m.vigencia || 'no viene en el QR', el('span', { class: 'mat-raw', text: m.raw })]);
@@ -3776,7 +3823,7 @@ var qrcode = function() {
   $('avisoConfig').hidden = conectado();
   // Aviso si la pantalla (GitHub Pages) y el servidor (Apps Script) no son de la misma versión:
   // pasa cuando falta subir uno de los dos archivos o cuando el celular tiene la pantalla vieja en caché.
-  var VERSION_PANTALLA = 'E3m-ENSAMBLE-2026-12-22';
+  var VERSION_PANTALLA = 'E3n-MATERIAL-CORRECTO-2026-12-23';
   if (conectado()) api('apiPing', []).then(function (r) {
     if (!r || !r.ok || !r.version || r.version === VERSION_PANTALLA) return;
     var b = el('div', { id: 'avisoVersion', role: 'alert', style: 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#fff7e0;border:2px solid #d97706;color:#7c2d12;border-radius:10px;padding:10px 12px;font-size:13.5px;box-shadow:0 4px 16px rgba(0,0,0,.2);' },
